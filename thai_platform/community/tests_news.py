@@ -2,6 +2,8 @@
 import json
 import gc
 import sqlite3
+import subprocess
+import sys
 from hashlib import sha256
 from pathlib import Path
 from tempfile import TemporaryDirectory
@@ -70,8 +72,15 @@ CREATE TABLE settings(name TEXT PRIMARY KEY,value TEXT);''')
         self.assertEqual(news.sitemap_article_count(),2)
 
     def test_sitemap_article_pages_use_stable_offsets(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        # Relative to now: a fixed date falls out of the 30-day visibility
+        # window as real time passes.
+        published = (timezone.now() - timedelta(days=1)).isoformat()
         links=[
-            self.add(f'sitemap-{index}',published_at='2026-11-01T00:00:00+00:00')
+            self.add(f'sitemap-{index}',published_at=published)
             for index in range(3)
         ]
         first=news.sitemap_articles(limit=2)
@@ -496,3 +505,140 @@ CREATE TABLE settings(name TEXT PRIMARY KEY,value TEXT);''')
         csrf_client.force_login(staff)
         self.assertEqual(csrf_client.post(f'/newsroom/{ident}/operator/', {'action': 'hide'}).status_code, 403)
         self.assertEqual(csrf_client.get(f'/newsroom/{ident}/operator/').status_code, 405)
+
+    def test_visibility_uses_string_range_and_index(self):
+        import inspect
+        from django.utils import timezone
+
+        for index in range(20):
+            self.add(f'plan-{index}')
+        self.sql('CREATE INDEX idx_articles_region_status_published ON articles(region, post_status, published_at DESC)')
+        self.sql('ANALYZE')
+        source = inspect.getsource(news.visibility)
+        self.assertNotIn('julianday', source)
+        self.assertNotIn('safe_url(a.link)', source)
+        with news.open_news() as conn:
+            conditions, params = news.visibility(conn)
+            plan = conn.execute(
+                'EXPLAIN QUERY PLAN SELECT a.link FROM articles a WHERE '
+                + ' AND '.join(conditions)
+                + ' ORDER BY a.published_at DESC,a.link LIMIT ?',
+                params + [20],
+            ).fetchall()
+            detail = ' '.join(row[3] for row in plan)
+        self.assertIn('SEARCH a USING INDEX idx_articles_region_status_published', detail)
+        self.assertIn('published_at>', detail)
+        self.assertIn('published_at<', detail)
+
+    def test_string_range_keeps_security_and_window_contract(self):
+        from datetime import timedelta
+
+        from django.utils import timezone
+
+        now = timezone.now()
+        z_now = self.add('window-z-now', published_at=now.strftime('%Y-%m-%dT%H:%M:%SZ'))
+        in_window = self.add('window-in', published_at=(now - timedelta(days=29)).strftime('%Y-%m-%dT%H:%M:%SZ'))
+        grace = self.add('window-grace', published_at=(now + timedelta(seconds=30)).isoformat())
+        creds = self.add('window-creds', link='https://user:secret@example.org/a2')
+        spaced = self.add('window-space', link='https://example.org/a b')
+        self.add('window-useronly', link='https://user@example.org/a3')
+        self.add('window-future', published_at=(now + timedelta(minutes=5)).isoformat())
+        self.add('window-old', published_at=(now - timedelta(days=31)).strftime('%Y-%m-%dT%H:%M:%SZ'))
+
+        result = news.list_articles()
+        self.assertEqual(result.total, 3)
+        self.assertEqual(
+            {item['id'] for item in result.items},
+            {sha256(link.encode()).hexdigest() for link in (z_now, in_window, grace)},
+        )
+        self.assertIsNone(news.get_article(sha256(creds.encode()).hexdigest()))
+        self.assertIsNone(news.get_article(sha256(spaced.encode()).hexdigest()))
+
+    def test_get_article_uses_public_id_mapping_then_falls_back(self):
+        mapped = self.add('mapped')
+        unbackfilled = self.add('unbackfilled')
+        hidden = self.add('mapped-hidden')
+        self.sql('INSERT INTO hidden_links VALUES (?)', (hidden,))
+        self.sql('CREATE TABLE article_public_ids(public_id TEXT PRIMARY KEY, link TEXT)')
+        self.sql(
+            'INSERT INTO article_public_ids VALUES (?,?)',
+            (sha256(mapped.encode()).hexdigest(), mapped),
+        )
+        self.sql(
+            'INSERT INTO article_public_ids VALUES (?,?)',
+            (sha256(hidden.encode()).hexdigest(), hidden),
+        )
+
+        found = news.get_article(sha256(mapped.encode()).hexdigest())
+        self.assertIsNotNone(found)
+        self.assertEqual(found['source_url'], mapped)
+        self.assertIsNone(news.get_article(sha256(hidden.encode()).hexdigest()))
+        # Not backfilled into the mapping yet: the old UDF lookup still finds it.
+        self.assertIsNotNone(news.get_article(sha256(unbackfilled.encode()).hexdigest()))
+
+    def test_get_article_uses_public_id_column_when_present(self):
+        link = self.add('column-mapped')
+        ident = sha256(link.encode()).hexdigest()
+        self.sql('ALTER TABLE articles ADD COLUMN public_id TEXT')
+        self.sql('UPDATE articles SET public_id=? WHERE link=?', (ident, link))
+        self.sql('CREATE INDEX idx_articles_public_id ON articles(public_id)')
+
+        found = news.get_article(ident)
+        self.assertIsNotNone(found)
+        self.assertEqual(found['id'], ident)
+
+    def test_list_cache_invalidates_when_db_changes_and_clears(self):
+        self.add('cache-first')
+        self.assertEqual(news.list_articles().total, 1)
+        news.clear_news_cache()
+        self.add('cache-second')
+        self.assertEqual(news.list_articles().total, 2)
+        # No explicit clear: the DB file stat is part of the cache key.
+        self.add('cache-third')
+        self.assertEqual(news.list_articles().total, 3)
+
+    def test_duplicate_summary_is_cleaned(self):
+        self.add('dup-summary', title_ko='중복 제목 뉴스', summary_ko='중복 제목 뉴스')
+        self.add('prefix-summary', title_ko='실제 제목', summary_ko='실제 제목 실제 요약 내용입니다')
+        self.add('normal-summary', title_ko='일반 제목', summary_ko='일반 요약 내용입니다')
+
+        items = {item['title']: item for item in news.list_articles().items}
+        self.assertEqual(items['중복 제목 뉴스']['summary'], '')
+        self.assertEqual(items['실제 제목']['summary'], '실제 요약 내용입니다')
+        self.assertEqual(items['일반 제목']['summary'], '일반 요약 내용입니다')
+        self.assertEqual(news.clean_summary('제목 입니다.', '제목입니다'), '')
+
+    def test_perf_index_script_is_idempotent_and_supports_dry_run(self):
+        from django.utils import timezone
+
+        script = Path(__file__).resolve().parents[2] / 'deploy' / 'scripts' / 'add_news_perf_indexes.py'
+        db = Path(self.tmp.name) / 'perf.sqlite3'
+        recent_link = 'https://example.org/recent'
+        with sqlite3.connect(db) as conn:
+            conn.execute('CREATE TABLE articles(link TEXT, region TEXT, post_status TEXT, published_at TEXT)')
+            conn.execute('INSERT INTO articles VALUES (?,?,?,?)', (recent_link, '태국', 'ready', timezone.now().isoformat()))
+            conn.execute('INSERT INTO articles VALUES (?,?,?,?)', ('https://example.org/old', '태국', 'ready', '2000-01-01T00:00:00Z'))
+
+        dry = subprocess.run(
+            [sys.executable, str(script), str(db), '--dry-run'],
+            capture_output=True, text=True, timeout=60,
+        )
+        self.assertEqual(dry.returncode, 0, dry.stderr)
+        self.assertIn('dry-run', dry.stdout)
+        with sqlite3.connect(db) as conn:
+            names = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        self.assertNotIn('article_public_ids', names)
+
+        for _ in range(2):
+            run = subprocess.run(
+                [sys.executable, str(script), str(db)],
+                capture_output=True, text=True, timeout=60,
+            )
+            self.assertEqual(run.returncode, 0, run.stderr)
+        with sqlite3.connect(db) as conn:
+            rows = conn.execute('SELECT public_id, link FROM article_public_ids').fetchall()
+            indexes = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='index'")}
+            mode = conn.execute('PRAGMA journal_mode').fetchone()[0]
+        self.assertEqual(rows, [(sha256(recent_link.encode()).hexdigest(), recent_link)])
+        self.assertIn('idx_articles_region_status_published', indexes)
+        self.assertEqual(mode, 'wal')

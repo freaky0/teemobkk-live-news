@@ -11,6 +11,7 @@ import json
 from pathlib import Path
 import re
 import sqlite3
+import threading
 import time
 from urllib.parse import parse_qs, urlsplit
 from django.conf import settings
@@ -51,6 +52,134 @@ def safe_url(value):
         return bool(parsed.scheme in ('http','https') and parsed.hostname and not parsed.username and not parsed.password and not any(ord(c)<33 for c in value))
     except (TypeError,ValueError):
         return False
+
+
+_SAFE_LINK_RE = re.compile(r'^https?://[A-Za-z0-9.-]+(?::[0-9]*)?(?:[/?#].*)?$', re.IGNORECASE | re.DOTALL)
+_CONTROL_OR_SPACE_RE = re.compile(r'[\x00-\x20]')
+
+
+def _link_is_safe(value):
+    """safe_url() with a fast accept path for ordinary publisher URLs.
+
+    The regex only accepts links that provably satisfy safe_url() (http(s)
+    scheme, non-empty ASCII host, optional numeric port, no userinfo in the
+    authority, no control/space characters anywhere); everything else is
+    decided by safe_url() itself, so the contract is unchanged.
+    """
+    if not isinstance(value, str) or _CONTROL_OR_SPACE_RE.search(value):
+        return safe_url(value)
+    if _SAFE_LINK_RE.match(value):
+        return True
+    return safe_url(value)
+
+
+# --- Short-lived process-local cache for the expensive COUNT / category scans ---
+# Keys embed the configured DB path plus the DB/WAL file stat, so a changed
+# database (collector write, test fixture insert) is a different key even
+# inside the TTL window. The TTL only bounds staleness when the file stat
+# somehow stays identical.
+_NEWS_CACHE = {}
+_NEWS_CACHE_LOCK = threading.Lock()
+_NEWS_CACHE_TTL_SECONDS = 30
+_CACHE_MISS = object()
+
+
+def clear_news_cache():
+    with _NEWS_CACHE_LOCK:
+        _NEWS_CACHE.clear()
+
+
+def _db_cache_token():
+    value = getattr(settings, 'POST_NEWS_DB', '') or ''
+    token = [str(value)]
+    for suffix in ('', '-wal'):
+        try:
+            stat = Path(str(value) + suffix).expanduser().stat()
+            token.append((stat.st_mtime_ns, stat.st_size))
+        except (OSError, ValueError):
+            token.append(None)
+    return tuple(token)
+
+
+def _cache_get(key):
+    with _NEWS_CACHE_LOCK:
+        entry = _NEWS_CACHE.get(key)
+        if entry is None or entry[0] <= time.monotonic():
+            return _CACHE_MISS
+        return entry[1]
+
+
+def _cache_put(key, value):
+    with _NEWS_CACHE_LOCK:
+        if len(_NEWS_CACHE) > 512:
+            now = time.monotonic()
+            for stale in [k for k, entry in _NEWS_CACHE.items() if entry[0] <= now]:
+                del _NEWS_CACHE[stale]
+        _NEWS_CACHE[key] = (time.monotonic() + _NEWS_CACHE_TTL_SECONDS, value)
+
+
+def _hidden_fingerprint():
+    ids = _hidden_article_ids()
+    digest = sha256('\n'.join(sorted(ids)).encode('utf-8')).hexdigest()
+    return (len(ids), digest)
+
+
+def _cache_key(kind, clause, params, extra=()):
+    # visibility() params are [region, lower, upper, *hidden_sources]; the
+    # moving time bounds must not be part of the key or it would never hit.
+    semantic = (params[0],) + tuple(params[3:]) if len(params) >= 3 else tuple(params)
+    return (kind, _db_cache_token(), clause, semantic, extra)
+
+
+def _utc_bound(value, suffix=''):
+    if timezone.is_naive(value):
+        value = value.replace(tzinfo=dt_timezone.utc)
+    return value.astimezone(dt_timezone.utc).strftime('%Y-%m-%dT%H:%M:%S') + suffix
+
+
+def _normalized_text(text):
+    return ''.join(ch.lower() for ch in (text or '') if ch.isalnum())
+
+
+def clean_summary(title, summary):
+    """Drop a summary that is just the title repeated.
+
+    Titles and summaries come from different collector fields, but some rows
+    store the headline again as the summary. Compare with whitespace and
+    punctuation removed so ``"속보: 제목!"`` and ``"속보 제목"`` count as the
+    same text; a leading title repetition is stripped instead of blanking a
+    summary that still carries real content after it.
+    """
+    clean_title = strip_tags(title or '').strip()
+    clean_text = strip_tags(summary or '').strip()
+    if not clean_text:
+        return ''
+    norm_title = _normalized_text(clean_title)
+    norm_summary = _normalized_text(clean_text)
+    if not norm_title or not norm_summary:
+        return clean_text
+    if norm_summary == norm_title:
+        return ''
+    if len(norm_title) >= 2 and norm_summary.startswith(norm_title):
+        consumed = 0
+        cut = len(clean_text)
+        for index, char in enumerate(clean_text):
+            if char.isalnum():
+                consumed += 1
+                if consumed == len(norm_title):
+                    cut = index + 1
+                    break
+        remainder = re.sub(r'^[^\w]+', '', clean_text[cut:], flags=re.UNICODE).strip()
+        if len(_normalized_text(remainder)) < 4:
+            return ''
+        return remainder
+    if len(norm_title) >= 2 and norm_title in norm_summary and len(norm_title) * 5 >= len(norm_summary) * 4:
+        return ''
+    return clean_text
+
+
+_dedupe_summary = clean_summary
+dedupe_summary = clean_summary
 
 
 @contextmanager
@@ -97,17 +226,29 @@ def visibility(conn, region='태국'):
     if not isinstance(off,list) or not all(isinstance(s,str) for s in off):
         raise NewsUnavailable('Visibility policy is invalid.')
     now=timezone.now()
+    # Plain ISO-8601 UTC string comparison: both 'Z' and '+00:00' timestamps
+    # sort lexicographically, so this range can use the
+    # (region, published_at DESC) indexes instead of a date-function full scan.
+    # Lower bound is second precision with no suffix (every suffixed form of
+    # that second sorts after it); the upper bound is now+1minute with a 'Z'
+    # suffix so a timestamp at the exact cut-off second in either 'Z' or
+    # '+00:00' form still compares <= upper.
+    lower=_utc_bound(now-timedelta(days=30))
+    upper=_utc_bound(now+timedelta(minutes=1),suffix='Z')
     conditions=[
         'a.region = ?',
         "a.post_status IN ('ready','legacy')",
         "TRIM(COALESCE(a.title_ko,'')) <> ''",
         "(TRIM(COALESCE(a.summary,'')) = '' OR TRIM(COALESCE(a.summary_ko,'')) <> '')",
-        'safe_url(a.link) = 1',
-        'julianday(a.published_at) BETWEEN julianday(?) AND julianday(?)',
+        # Cheap SQL pre-filter only. The exact safe_url() contract (userinfo,
+        # control characters, non-http schemes, missing host) is enforced in
+        # Python on fetched rows / counted rows by the callers below.
+        "a.link LIKE 'http%'",
+        'a.published_at >= ? AND a.published_at <= ?',
         'NOT EXISTS (SELECT 1 FROM hidden_links h WHERE h.link=a.link)',
         'NOT EXISTS (SELECT 1 FROM filter_hits h JOIN filter_rules r ON r.id=h.rule_id WHERE h.link=a.link AND r.enabled=1 AND NOT EXISTS (SELECT 1 FROM filter_keeps k WHERE k.link=a.link))',
     ]
-    params=[region,(now-timedelta(days=30)).isoformat(),(now+timedelta(minutes=1)).isoformat()]
+    params=[region,lower,upper]
     if off:
         conditions.append('a.source NOT IN ('+','.join('?' for _ in off)+')')
         params.extend(off)
@@ -116,6 +257,70 @@ def visibility(conn, region='태국'):
         conn.create_function('platform_hidden',1,lambda link: 1 if public_id(link) in hidden_ids else 0)
         conditions.append('platform_hidden(a.link) = 0')
     return conditions,params
+
+
+def _exact_visible_count(conn, clause, params, extra=()):
+    """COUNT(*) over rows that also pass safe_url() in Python, TTL-cached."""
+    key = _cache_key('count', clause, params, extra)
+    cached = _cache_get(key)
+    if cached is not _CACHE_MISS:
+        return cached
+    rows = conn.execute('SELECT a.link FROM articles a WHERE ' + clause, params).fetchall()
+    total = sum(1 for row in rows if _link_is_safe(row['link']))
+    _cache_put(key, total)
+    return total
+
+
+def _visible_categories(conn, clause, params, extra=()):
+    """Distinct categories of safe visible rows, TTL-cached (SQLite NOCASE order)."""
+    key = _cache_key('categories', clause, params, extra)
+    cached = _cache_get(key)
+    if cached is not _CACHE_MISS:
+        return cached
+    rows = conn.execute(
+        "SELECT a.link, TRIM(COALESCE(a.category,'')) AS category FROM articles a WHERE " + clause,
+        params,
+    ).fetchall()
+    categories = tuple(sorted(
+        {row['category'] for row in rows if row['category'] and _link_is_safe(row['link'])},
+        key=lambda value: value.lower(),
+    ))
+    _cache_put(key, categories)
+    return categories
+
+
+def _select_visible(conn, fields, clause, params, skip=0, limit=20):
+    """Fetch ``limit`` safe rows after skipping ``skip`` safe rows.
+
+    SQL OFFSET advances over unfiltered rows while Python counts only safe
+    rows toward the offset, so pagination stays exact even when unsafe rows
+    are interleaved. Batching bounds how many rows are held at once.
+    """
+    collected = []
+    sql_offset = 0
+    remaining_skip = skip
+    batch = 1000 if limit > 100 else max(limit * 2, 20)
+    while len(collected) < limit:
+        chunk = conn.execute(
+            'SELECT ' + fields + ' FROM articles a WHERE ' + clause
+            + ' ORDER BY a.published_at DESC,a.link LIMIT ? OFFSET ?',
+            list(params) + [batch, sql_offset],
+        ).fetchall()
+        if not chunk:
+            break
+        sql_offset += len(chunk)
+        for row in chunk:
+            if not _link_is_safe(row['link']):
+                continue
+            if remaining_skip > 0:
+                remaining_skip -= 1
+                continue
+            collected.append(row)
+            if len(collected) >= limit:
+                break
+        if len(chunk) < batch:
+            break
+    return collected
 
 
 FIELDS='a.link,a.title_ko,a.summary_ko,a.source,a.original_source,a.category,a.published_at'
@@ -213,10 +418,11 @@ def project(row):
     if published and timezone.is_naive(published):
         published=published.replace(tzinfo=dt_timezone.utc)
     video=project_video(row['video_url'] or '')
+    title=strip_tags(row['title_ko']).strip()
     article = {
         'id':public_id(row['link']),
-        'title':strip_tags(row['title_ko']).strip(),
-        'summary':strip_tags(row['summary_ko'] or '').strip(),
+        'title':title,
+        'summary':clean_summary(title,row['summary_ko'] or ''),
         'source':(row['original_source'] or row['source'] or '').strip(),
         'category':(row['category'] or '').strip(),
         'published_at':published,
@@ -240,13 +446,9 @@ def list_articles(page=1,query='',page_size=20,category='',region_group='',inclu
         conn.execute('BEGIN') # Consistent policy, count and rows in one read snapshot.
         conditions,params=visibility(conn,region=region)
         fields=projection_fields(conn)
+        hidden_extra=_hidden_fingerprint()
         if include_categories:
-            category_rows=conn.execute(
-                'SELECT DISTINCT TRIM(COALESCE(a.category,\'\')) AS category FROM articles a WHERE '
-                +' AND '.join(conditions)+" AND TRIM(COALESCE(a.category,'')) <> '' ORDER BY category COLLATE NOCASE",
-                params,
-            ).fetchall()
-            categories=tuple(row['category'] for row in category_rows)
+            categories=_visible_categories(conn,' AND '.join(conditions),params,extra=hidden_extra)
         else:
             categories=()
         category=category.strip()[:200] if isinstance(category,str) else ''
@@ -272,8 +474,8 @@ def list_articles(page=1,query='',page_size=20,category='',region_group='',inclu
                 needle='%'+alias.replace('\\','\\\\').replace('%','\\%').replace('_','\\_')+'%'
                 params.extend((needle,needle))
         clause=' AND '.join(conditions)
-        total=conn.execute('SELECT COUNT(*) FROM articles a WHERE '+clause,params).fetchone()[0]
-        rows=conn.execute('SELECT '+fields+' FROM articles a WHERE '+clause+' ORDER BY a.published_at DESC,a.link LIMIT ? OFFSET ?',params+[page_size,(page-1)*page_size]).fetchall()
+        total=_exact_visible_count(conn,clause,params,extra=hidden_extra)
+        rows=_select_visible(conn,fields,clause,params,skip=(page-1)*page_size,limit=page_size)
         region_groups=REGION_GROUPS if region=='태국' else ()
         return NewsPage([project(row) for row in rows],total,page,page_size,categories,category,region_groups,region_group)
 
@@ -284,9 +486,37 @@ def get_article(article_id, include_full_text=False):
     with open_news() as conn:
         conn.execute('BEGIN')
         fields=projection_fields(conn,include_full_text=include_full_text)
+        # Fast path: an indexed public_id (articles.public_id column or the
+        # article_public_ids mapping table) resolves the link in O(1); the
+        # visibility policy is then checked for that single row. When the
+        # mapping is absent or has no entry yet (e.g. an article collected
+        # after the last backfill) fall back to the SHA-256 UDF scan so the
+        # public contract is unchanged.
+        found_link = None
+        columns = {row['name'] for row in conn.execute('PRAGMA table_info(articles)')}
+        tables = {row[0] for row in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
+        if 'public_id' in columns:
+            hit = conn.execute('SELECT a.link FROM articles a WHERE a.public_id=?', (article_id,)).fetchone()
+            if hit:
+                found_link = hit['link']
+        if found_link is None and 'article_public_ids' in tables:
+            hit = conn.execute('SELECT link FROM article_public_ids WHERE public_id=?', (article_id,)).fetchone()
+            if hit:
+                found_link = hit['link']
         # The same database contains Thai-local and root/global news. The newsroom
         # listing stays Thai-focused, while a root story can reuse this member detail
         # page, likes, and comments through its stable public ID.
+        if found_link is not None:
+            for region in ('태국','글로벌'):
+                conditions, params = visibility(conn, region=region)
+                conditions.append('a.link=?')
+                row = conn.execute(
+                    'SELECT ' + fields + ' FROM articles a WHERE ' + ' AND '.join(conditions),
+                    params + [found_link],
+                ).fetchone()
+                if row:
+                    return project(row) if _link_is_safe(row['link']) else None
+            return None
         for region in ('태국','글로벌'):
             conditions,params=visibility(conn,region=region)
             conditions.append('public_id(a.link)=?')
@@ -294,7 +524,7 @@ def get_article(article_id, include_full_text=False):
                 'SELECT '+fields+' FROM articles a WHERE '+' AND '.join(conditions),
                 params+[article_id],
             ).fetchone()
-            if row:
+            if row and _link_is_safe(row['link']):
                 return project(row)
         return None
 
@@ -303,11 +533,7 @@ def sitemap_article_count():
     with open_news() as conn:
         conn.execute('BEGIN')
         conditions,params=visibility(conn)
-        row=conn.execute(
-            'SELECT COUNT(*) FROM articles a WHERE '+' AND '.join(conditions),
-            params,
-        ).fetchone()
-        return int(row[0])
+        return _exact_visible_count(conn,' AND '.join(conditions),params,extra=_hidden_fingerprint())
 
 
 def sitemap_articles(limit=50000, offset=0):
@@ -316,13 +542,11 @@ def sitemap_articles(limit=50000, offset=0):
     with open_news() as conn:
         conn.execute('BEGIN')
         conditions,params=visibility(conn)
-        rows=conn.execute(
-            'SELECT public_id(a.link) AS id,a.published_at AS published_at FROM articles a WHERE '
-            +' AND '.join(conditions)
-            +' ORDER BY a.published_at DESC,a.link LIMIT ? OFFSET ?',
-            params+[limit,offset],
-        ).fetchall()
+        rows=_select_visible(
+            conn,'a.link,a.published_at',' AND '.join(conditions),params,
+            skip=offset,limit=limit,
+        )
         return [
-            {'id':row['id'],'published_at':parse_datetime(row['published_at'])}
+            {'id':public_id(row['link']),'published_at':parse_datetime(row['published_at'])}
             for row in rows
         ]
