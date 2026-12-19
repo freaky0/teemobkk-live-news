@@ -49,6 +49,18 @@ OPENAI_TRANSLATE_URL = OPENAI_TRANSLATE_DEFAULT_URL
 OPENAI_TRANSLATE_DEFAULT_MODEL = "gpt-5-nano"
 OPENAI_TRANSLATE_TIMEOUT_SECONDS = 90
 
+# Local AI (e.g. Qwen4 via Basalt/Ollama/vLLM over private Tailscale) runs first
+# when LOCAL_AI_BASE_URL is configured and reachable. An unreachable local PC is
+# normal (PC off / gaming / model stopped): it parks only `local_ai` for a short
+# offline cooldown, never trips the global circuit breaker, and falls back
+# immediately to the cloud API chain; once back online it resumes automatically.
+LOCAL_AI_DEFAULT_MODEL = "qwen4"
+LOCAL_AI_DEFAULT_REASONING_EFFORT = "none"
+LOCAL_AI_PROBE_TIMEOUT_SECONDS = 3
+LOCAL_AI_PROBE_CACHE_SECONDS = 15
+LOCAL_AI_TIMEOUT_SECONDS = 90
+LOCAL_AI_OFFLINE_COOLDOWN_SECONDS = 120
+
 # Per-provider 429 cooldown defaults: a daily-quota (RPD) hit parks only that
 # provider for an hour, a per-minute (RPM) hit parks it briefly. The env helpers
 # below re-read overrides on each failure so operators can tune them live.
@@ -83,6 +95,7 @@ _cli_skip_until = 0.0
 # provider key (see _provider_key) -> monotonic expiry; the display name is stored
 # alongside the key so either spelling can be looked up.
 _provider_cooldowns: dict[str, float] = {}
+_local_ai_last_ok = 0.0
 
 
 def _breaker_state() -> tuple[bool, int, bool, int]:
@@ -205,6 +218,10 @@ _PROVIDER_KEY_ALIASES = {
     "nano": "openai_translate",
     "openaitranslate": "openai_translate",
     "openai_translate": "openai_translate",
+    "qwen4": "local_ai",
+    "local": "local_ai",
+    "localai": "local_ai",
+    "local_ai": "local_ai",
 }
 
 
@@ -215,19 +232,24 @@ def _provider_key(provider: str) -> str:
 
 def _record_provider_cooldown(provider: str, message_or_kind: Any,
                               seconds: int | None = None) -> str:
-    """Park one provider after a 429; returns the kind ("daily"/"rpm") applied."""
+    """Park one provider after a 429 or offline event; returns the kind applied."""
     kind = str(message_or_kind or "")
-    if kind not in ("daily", "rpm"):
+    if kind not in ("daily", "rpm", "offline"):
         kind = _classify_rate_limit_error(message_or_kind) or "rpm"
     if seconds is None:
-        seconds = daily_cooldown_seconds() if kind == "daily" else rpm_cooldown_seconds()
+        if kind == "offline":
+            seconds = local_ai_offline_cooldown_seconds()
+        elif kind == "daily":
+            seconds = daily_cooldown_seconds()
+        else:
+            seconds = rpm_cooldown_seconds()
     expiry = time.monotonic() + max(0, int(seconds))
     with _breaker_lock:
         _provider_cooldowns[_provider_key(provider)] = expiry
         _provider_cooldowns[str(provider)] = expiry
     logging.warning(
-        "%s provider parked for %d seconds after %s rate-limit hit",
-        provider, int(seconds), kind)
+        "%s provider parked for %d seconds after %s hit",
+        provider, int(seconds), kind if kind == "offline" else f"{kind} rate-limit")
     return kind
 
 
@@ -265,13 +287,138 @@ def _reset_provider_cooldowns() -> None:
 def _reset_translation_state() -> None:
     """Clear breaker, CLI cooldown, and provider cooldowns (tests / operators)."""
     global _consecutive_failures, _breaker_open_until
-    global _cli_consecutive_failures, _cli_skip_until
+    global _cli_consecutive_failures, _cli_skip_until, _local_ai_last_ok
     with _breaker_lock:
         _consecutive_failures = 0
         _breaker_open_until = 0.0
         _cli_consecutive_failures = 0
         _cli_skip_until = 0.0
+        _local_ai_last_ok = 0.0
         _provider_cooldowns.clear()
+
+
+def local_ai_offline_cooldown_seconds() -> int:
+    return _int_env_setting(
+        ("LOCAL_AI_OFFLINE_COOLDOWN_SECONDS",), LOCAL_AI_OFFLINE_COOLDOWN_SECONDS)
+
+
+def _local_ai_urls(base_url: str) -> tuple[str, str]:
+    """Return (chat_completions_url, models_url) from a base URL or full endpoint."""
+    clean = str(base_url or "").strip().rstrip("/")
+    if clean.endswith("/chat/completions"):
+        return clean, clean[:-len("/chat/completions")] + "/models"
+    if clean.endswith("/v1"):
+        return clean + "/chat/completions", clean + "/models"
+    return clean + "/v1/chat/completions", clean + "/v1/models"
+
+
+def _local_ai_configured() -> bool:
+    return bool(_env_setting("LOCAL_AI_BASE_URL"))
+
+
+def _probe_local_ai(models_url: str, *, model: str, api_key: str, timeout: int) -> None:
+    headers = {"User-Agent": "teemo-news-translation/1.0"}
+    if api_key:
+        headers["Authorization"] = "Bearer " + api_key
+    request = Request(models_url, headers=headers, method="GET")
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            raw = response.read(65536).decode("utf-8", errors="replace")
+    except HTTPError as exc:
+        raise RuntimeError(f"Local AI health probe HTTP {exc.code}") from exc
+    except (URLError, TimeoutError, OSError) as exc:
+        raise RuntimeError(f"Local AI health probe failed: {exc}") from exc
+    try:
+        payload = json.loads(raw)
+    except ValueError:
+        return
+    entries = payload.get("data") if isinstance(payload, dict) else None
+    if not isinstance(entries, list):
+        return
+    target = model.strip().casefold()
+    for entry in entries:
+        if not isinstance(entry, dict):
+            continue
+        if str(entry.get("id") or "").strip().casefold() != target:
+            continue
+        if entry.get("asleep") is True:
+            raise RuntimeError(f"Local AI model '{model}' is asleep")
+        status = entry.get("status")
+        if isinstance(status, dict):
+            val = str(status.get("value") or "").strip().casefold()
+            if val and val not in ("loaded", "ready"):
+                raise RuntimeError(f"Local AI model '{model}' not ready (status={val})")
+        return
+
+
+def _strip_inline_think(text: str) -> str:
+    cleaned = re.sub(r"<think>.*?</think>", "", text, flags=re.S | re.I).strip()
+    return cleaned or text.strip()
+
+
+def _complete_with_local_ai(messages: list[dict[str, str]]) -> str:
+    global _local_ai_last_ok
+    base_url = _env_setting("LOCAL_AI_BASE_URL")
+    if not base_url:
+        raise RuntimeError("LOCAL_AI_BASE_URL is not configured")
+    chat_url, models_url = _local_ai_urls(base_url)
+    model = _env_setting("LOCAL_AI_MODEL") or LOCAL_AI_DEFAULT_MODEL
+    api_key = _env_setting("LOCAL_AI_API_KEY")
+    probe_timeout = max(1, _int_env_setting(
+        ("LOCAL_AI_PROBE_TIMEOUT_SECONDS",), LOCAL_AI_PROBE_TIMEOUT_SECONDS))
+    probe_cache = _int_env_setting(
+        ("LOCAL_AI_PROBE_CACHE_SECONDS",), LOCAL_AI_PROBE_CACHE_SECONDS)
+    timeout = max(5, _int_env_setting(
+        ("LOCAL_AI_TIMEOUT_SECONDS",), LOCAL_AI_TIMEOUT_SECONDS))
+    effort = os.environ.get("LOCAL_AI_REASONING_EFFORT", LOCAL_AI_DEFAULT_REASONING_EFFORT).strip()
+
+    now = time.monotonic()
+    with _breaker_lock:
+        recently_ok = probe_cache > 0 and (now - _local_ai_last_ok) < probe_cache
+    if not recently_ok:
+        _probe_local_ai(models_url, model=model, api_key=api_key, timeout=probe_timeout)
+
+    payload_body: dict[str, Any] = {
+        "model": model,
+        "messages": messages,
+        "stream": False,
+        "temperature": 0.1,
+    }
+    if effort and effort.casefold() != "omit":
+        payload_body["reasoning_effort"] = effort
+
+    headers = {
+        "Content-Type": "application/json",
+        "User-Agent": "teemo-news-translation/1.0",
+    }
+    if api_key:
+        headers["Authorization"] = "Bearer " + api_key
+
+    request = Request(
+        chat_url,
+        data=json.dumps(payload_body, ensure_ascii=False).encode("utf-8"),
+        headers=headers,
+        method="POST",
+    )
+    try:
+        with urlopen(request, timeout=timeout) as response:
+            payload = json.loads(response.read().decode("utf-8"))
+    except HTTPError as exc:
+        detail = _redact(exc.read(2000).decode("utf-8", errors="replace"), api_key)
+        raise RuntimeError(
+            f"Local AI returned HTTP {exc.code}: {detail[:500] or exc.reason}"
+        ) from exc
+    except (URLError, TimeoutError, OSError) as exc:
+        raise RuntimeError(f"Local AI request failed: {exc}") from exc
+    try:
+        content = _strip_inline_think(str(payload["choices"][0]["message"]["content"] or ""))
+    except (KeyError, IndexError, TypeError) as exc:
+        raise RuntimeError("Local AI returned an unexpected response shape") from exc
+    if not content:
+        raise RuntimeError("Local AI returned an empty response")
+    with _breaker_lock:
+        _local_ai_last_ok = time.monotonic()
+    return content
 
 
 def _redact(value: str, key: str = "") -> str:
@@ -520,12 +667,35 @@ def _configured_api_fallbacks(messages: list[dict[str, str]]) -> list[tuple[str,
 
 
 def complete(messages: list[dict[str, str]], *, cwd: str | Path | None = None) -> str:
-    """Try the Codex subscription first, then configured API fallbacks in order.
+    """Try local AI first (when configured & online), then Codex CLI, then API fallbacks.
 
-    The breaker fails fast while every provider is down or rate-limited instead of walking
-    the chain (and relaunching the CLI) on every article of every cycle. A CLI in cooldown
-    goes straight to the API fallbacks.
+    An unreachable local AI (PC turned off or Qwen4 stopped) is normal: it parks only
+    `local_ai` for a short offline cooldown without tripping the global breaker and
+    falls through immediately to the cloud API chain. When local AI comes back online,
+    it resumes automatically even if the cloud breaker was open.
     """
+    global _local_ai_last_ok
+    if _local_ai_configured() and not _provider_in_cooldown("local_ai"):
+        try:
+            local_output = _complete_with_local_ai(messages)
+        except Exception as local_exc:
+            with _breaker_lock:
+                _local_ai_last_ok = 0.0
+            _record_provider_cooldown(
+                "Local AI", "offline", seconds=local_ai_offline_cooldown_seconds())
+            logging.warning(
+                "Local AI unavailable (%s); falling back to cloud/API chain",
+                _redact(str(local_exc))[:300],
+            )
+        else:
+            _clear_provider_cooldown("local_ai")
+            _record_success()
+            logging.info(
+                "Local AI (%s) translation succeeded",
+                _env_setting("LOCAL_AI_MODEL") or LOCAL_AI_DEFAULT_MODEL,
+            )
+            return local_output
+
     breaker_open, seconds_left, skip_cli, failures_seen = _breaker_state()
     if breaker_open:
         raise RuntimeError(
