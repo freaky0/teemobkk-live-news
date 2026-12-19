@@ -87,7 +87,7 @@ class LandingContract(unittest.TestCase):
         ticker_js = (Path(__file__).resolve().parents[1] / "assets/landing/mexc-ticker.js").read_text(encoding="utf-8")
         runtime = page + ticker_js
         self.assertIn('<link rel="stylesheet" href="/assets/landing/mexc-ticker.css">', page)
-        self.assertIn('<script src="/assets/landing/mexc-ticker.js" defer></script>', page)
+        self.assertRegex(page, r'<script src="/assets/landing/mexc-ticker\.js(?:\?[^"]*)?" defer></script>')
         self.assertLess(page.index('id="ticker"'), page.index('<header class="top">'))
         self.assertIn('wss://wbs-api.mexc.com/ws', runtime)
         self.assertIn('spot@public.miniTicker.v3.api.pb@', runtime)
@@ -143,5 +143,74 @@ class LandingContract(unittest.TestCase):
         self.assertIn('<html lang="ko">', thai)
         self.assertIn('<meta property="og:url" content="https://teemobkk.io/thai/">', thai)
         self.assertIn('TeemoBKK | 태국 소식을 한국어로', thai)
+
+    def test_homepage_has_no_scroll_reveal_blank_and_uses_three_col_perspectives(self):
+        page = landing.render_landing()
+        self.assertNotIn('reveal-enabled', page)
+        self.assertNotIn('IntersectionObserver', page)
+        self.assertIn('.posts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))', page)
+        self.assertNotIn('.post:first-child{grid-column:1/-1', page)
+        self.assertIn('● 자동 수집 · 실시간 헤드라인', page)
+        self.assertNotIn('자동 수집 · 한국어로 표시', page)
+        self.assertIn('function isKoreanArticle(a)', page)
+
+    def test_perspectives_and_blog_use_two_col_grid_and_bounded_cover_images(self):
+        perspectives = landing.render_perspectives_page([])
+        blog = landing.render_trading_blog_list([])
+        for page in (perspectives, blog):
+            self.assertIn('.page-posts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr))', page)
+            self.assertIn('max-height:240px', page)
+
+    def test_shared_header_mobile_drawer_light_mode_webfont_and_no_donate_floater(self):
+        page = landing.render_landing()
+        ticker_css = (Path(__file__).resolve().parents[1] / "assets/landing/mexc-ticker.css").read_text(encoding="utf-8")
+        self.assertIn('/thai/static/assets/WantedSansVariable.woff2', page)
+        self.assertIn('word-break:keep-all', page)
+        self.assertIn('html[data-theme=dark] .top{', page)
+        self.assertIn('id="root-nav-toggle"', page)
+        self.assertIn('id="root-nav-drawer"', page)
+        self.assertIn('height:56px', page)
+        self.assertNotIn('id="donate-peek"', page)
+        self.assertIn('class="donate-link" href="#donate"', page)
+        self.assertIn('id="donate-dialog"', page)
+        self.assertIn('z-index:2', ticker_css)
+        self.assertIn('flex-shrink:0', ticker_css)
+        self.assertIn('height:34px', ticker_css)
+        self.assertIn('html[data-theme=dark] .ticker{', ticker_css)
+
+    def test_korean_news_dashboard_overhaul_contracts(self):
+        page = page_build.render(
+            public=False, datadir='', want_thai=False, icon_prefix='/',
+            admin=False, lang='ko', alt='../index.html')
+        self.assertNotIn('사람 손 전 단계', page)
+        self.assertIn('자동 선별 {n}건 · 주요 속보', page)
+        self.assertIn('id="ko-priority-toggle"', page)
+        self.assertIn('한국어 번역 우선', page)
+        self.assertIn('class="filter-drawer"', page)
+        self.assertIn('전체 분류·매체 필터', page)
+        self.assertIn('pills-primary', page)
+        self.assertIn('white-space:nowrap', page)
+        self.assertIn('flex:0 0 auto', page)
+        self.assertNotIn('id="donate-peek"', page)
+
+    def test_static_subpages_share_root_header_login_and_privacy_crosslink(self):
+        root = Path(__file__).resolve().parents[1]
+        about = (root / 'pages/static/about/index.html').read_text(encoding='utf-8')
+        tradingtalk = (root / 'pages/static/tradingtalk/index.html').read_text(encoding='utf-8')
+        lab = (root / 'pages/static/lab/index.html').read_text(encoding='utf-8')
+        privacy = (root / 'pages/static/privacy.html').read_text(encoding='utf-8')
+
+        self.assertNotIn('teemo@bkk:~$', about)
+        self.assertNotIn('$ cd /', about)
+        for name, doc in (('about', about), ('tradingtalk', tradingtalk), ('lab', lab), ('privacy', privacy)):
+            with self.subTest(page=name):
+                self.assertIn('class="account-link"', doc)
+                self.assertIn('/thai/accounts/login/', doc)
+                self.assertIn('id="root-nav-toggle"', doc)
+                self.assertIn('id="root-nav-drawer"', doc)
+                self.assertIn('/thai/static/assets/WantedSansVariable.woff2', doc)
+                self.assertNotIn('id="donate-peek"', doc)
+        self.assertIn('TeemoBKK', privacy)
+        self.assertIn('/thai/accounts/policy/privacy/', privacy)
 
 if __name__=='__main__': unittest.main()
