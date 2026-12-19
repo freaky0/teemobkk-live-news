@@ -647,7 +647,7 @@ def public_article_filter(connection) -> tuple[str, list[str]]:
 
 
 def _priority_order_by(connection) -> str:
-    """Core-category/priority-first ORDER BY; falls back to newest-first.
+    """Freshness-first, then core-category/priority ORDER BY; falls back to newest-first.
 
     Schemas without category/priority columns (legacy test fixtures) keep the
     historical published_at order byte-for-byte.
@@ -657,6 +657,14 @@ def _priority_order_by(connection) -> str:
     except Exception:
         columns = set()
     parts: list[str] = []
+    if ("category" in columns or "priority" in columns) and "published_at" in columns:
+        now = datetime.now(timezone.utc)
+        cut_24h = (now - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%S")
+        cut_7d = (now - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%S")
+        parts.append(
+            f"CASE WHEN COALESCE(published_at, '') >= '{cut_24h}' THEN 0 "
+            f"WHEN COALESCE(published_at, '') >= '{cut_7d}' THEN 1 ELSE 2 END ASC"
+        )
     if "category" in columns:
         core_list = ",".join("'" + category.replace("'", "''") + "'" for category in CORE_CATEGORIES)
         parts.append(

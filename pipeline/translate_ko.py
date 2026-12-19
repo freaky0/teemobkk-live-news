@@ -231,16 +231,27 @@ def is_duplicate_summary(title: str, summary: str, *, threshold: float = 0.88) -
 
 
 def _pending_order_by(connection, tail: str = "collected_at DESC, published_at DESC, link DESC") -> str:
-    """Core-category/priority-first ORDER BY for pending listing selection.
+    """Freshness-first, then core-category/priority ORDER BY for pending selection.
 
-    Legacy schemas without category/priority columns keep the historical
-    newest-first order exactly, so pre-existing backfill rows are unaffected.
+    Fresh live news (<=24h) is always translated before recent (<=7d) and old
+    archive (>7d) rows so an untranslated October backlog can never starve the
+    live homepage. Within the same freshness bucket, core categories and higher
+    priority still win. Legacy schemas without category/priority keep the
+    historical order unchanged.
     """
     try:
         columns = {str(row[1]) for row in connection.execute("PRAGMA table_info(articles)")}
     except Exception:
         columns = set()
     parts: list[str] = []
+    if ("category" in columns or "priority" in columns) and "published_at" in columns:
+        now = datetime.now(timezone.utc)
+        cut_24h = (now - timedelta(hours=24)).strftime("%Y-%m-%dT%H:%M:%S")
+        cut_7d = (now - timedelta(days=7)).strftime("%Y-%m-%dT%H:%M:%S")
+        parts.append(
+            f"CASE WHEN COALESCE(published_at, '') >= '{cut_24h}' THEN 0 "
+            f"WHEN COALESCE(published_at, '') >= '{cut_7d}' THEN 1 ELSE 2 END ASC"
+        )
     if "category" in columns:
         core_list = ",".join("'" + category.replace("'", "''") + "'" for category in CORE_CATEGORIES)
         parts.append(
@@ -333,6 +344,16 @@ def translate_pending(limit: int = COLLECT_BATCH, throttle_seconds: float = 0.0,
                     f"({incomplete}) AND (title_summary_attempted_at IS NULL "
                     "OR julianday(title_summary_attempted_at) < julianday(?))"
                 )
+                tables = {
+                    str(row[0]) for row in connection.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table'"
+                    )
+                }
+                if "hidden_links" in tables:
+                    incomplete = (
+                        f"({incomplete}) AND NOT EXISTS ("
+                        "SELECT 1 FROM hidden_links h WHERE h.link = articles.link)"
+                    )
             if links is not None:
                 if not selected_links:
                     return 0
@@ -344,13 +365,11 @@ def translate_pending(limit: int = COLLECT_BATCH, throttle_seconds: float = 0.0,
                 )
                 rows = [dict(row) for row in connection.execute(query, (*selected_links, limit))]
             else:
-                # Keep a majority for the real-time FinancialJuice fast lane while reserving
-                # translation capacity for both Thailand feeds and other global publishers.
-                # Without these quotas its high-volume stream can occupy the whole batch, and
-                # the Korean-only public feeds then hide every untranslated article from other
-                # sources even though collection is working.
-                financialjuice_quota = min(limit, (limit * 3 + 4) // 5)
-                thai_quota = min(limit - financialjuice_quota, limit // 5)
+                # Reserve balanced real-time capacity across FinancialJuice (50%),
+                # Thailand feeds (30%), and other global publishers (20%) so neither
+                # stream starves the live Korean homepages.
+                financialjuice_quota = min(limit, limit // 2)
+                thai_quota = min(limit - financialjuice_quota, (limit * 3 + 9) // 10)
                 global_other_quota = limit - financialjuice_quota - thai_quota
                 groups = (
                     ("source = ?", ("FinancialJuice",), financialjuice_quota),

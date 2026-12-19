@@ -346,6 +346,17 @@ class ListingPriorityTests(unittest.TestCase):
         self.assertEqual(len(translated), 5)
         self.assertNotIn("https://example.test/generic-new", translated)
 
+    def test_fresh_24h_article_beats_stale_core_backlog(self):
+        from datetime import datetime, timezone
+        fresh_iso = datetime.now(timezone.utc).isoformat()
+        self._insert("https://example.test/old-core", "Old visa story", "비자·이민", 5,
+                     "2026-10-11T00:00:00+00:00")
+        self._insert("https://example.test/fresh-generic", "Fresh breaking news", "일반", 1,
+                     fresh_iso)
+        with patch.object(codex_cli, "complete", side_effect=_echo_batch_items):
+            self.assertEqual(translate_ko.translate_pending(limit=1), 1)
+        self.assertEqual(self._translated_links(), ["https://example.test/fresh-generic"])
+
     def test_pending_order_falls_back_without_category_columns(self):
         connection = sqlite3.connect(":memory:")
         try:
