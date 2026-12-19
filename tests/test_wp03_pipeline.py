@@ -76,7 +76,7 @@ class OpenAITranslateProviderTests(unittest.TestCase):
             result = codex_cli.complete(MESSAGES)
         self.assertEqual(result, '{"title": "번역 제목", "summary": "번역 요약"}')
         self.assertEqual(captured["url"], "https://api.openai.com/v1/chat/completions")
-        self.assertEqual(captured["body"]["model"], "gpt-5-nano")
+        self.assertEqual(captured["body"]["model"], "gpt-5.4-nano")
         # gpt-5 reasoning models reject temperature (and legacy max_tokens).
         self.assertNotIn("temperature", captured["body"])
         self.assertNotIn("max_tokens", captured["body"])

@@ -46,7 +46,7 @@ OPENROUTER_TIMEOUT_SECONDS = 90
 # translation credentials never clash with other jobs sharing the process env.
 OPENAI_TRANSLATE_DEFAULT_URL = "https://api.openai.com/v1/chat/completions"
 OPENAI_TRANSLATE_URL = OPENAI_TRANSLATE_DEFAULT_URL
-OPENAI_TRANSLATE_DEFAULT_MODEL = "gpt-5-nano"
+OPENAI_TRANSLATE_DEFAULT_MODEL = "gpt-5.4-nano"
 OPENAI_TRANSLATE_TIMEOUT_SECONDS = 90
 
 # Local AI (e.g. Qwen4 via Basalt/Ollama/vLLM over private Tailscale) runs first
@@ -54,12 +54,15 @@ OPENAI_TRANSLATE_TIMEOUT_SECONDS = 90
 # normal (PC off / gaming / model stopped): it parks only `local_ai` for a short
 # offline cooldown, never trips the global circuit breaker, and falls back
 # immediately to the cloud API chain; once back online it resumes automatically.
+# A cross-process lock serializes requests to single-GPU local servers (e.g.
+# Basalt on an 8GB GPU) so live-news and full-article never collide on slots.
 LOCAL_AI_DEFAULT_MODEL = "qwen4"
 LOCAL_AI_DEFAULT_REASONING_EFFORT = "none"
 LOCAL_AI_PROBE_TIMEOUT_SECONDS = 3
 LOCAL_AI_PROBE_CACHE_SECONDS = 15
-LOCAL_AI_TIMEOUT_SECONDS = 90
+LOCAL_AI_TIMEOUT_SECONDS = 120
 LOCAL_AI_OFFLINE_COOLDOWN_SECONDS = 120
+LOCAL_AI_LOCK_FILE = "/tmp/teemo-local-ai.lock"
 
 # Per-provider 429 cooldown defaults: a daily-quota (RPD) hit parks only that
 # provider for an hour, a per-minute (RPM) hit parks it briefly. The env helpers
@@ -96,6 +99,7 @@ _cli_skip_until = 0.0
 # alongside the key so either spelling can be looked up.
 _provider_cooldowns: dict[str, float] = {}
 _local_ai_last_ok = 0.0
+_local_ai_thread_lock = threading.Lock()
 
 
 def _breaker_state() -> tuple[bool, int, bool, int]:
@@ -346,7 +350,9 @@ def _probe_local_ai(models_url: str, *, model: str, api_key: str, timeout: int) 
         status = entry.get("status")
         if isinstance(status, dict):
             val = str(status.get("value") or "").strip().casefold()
-            if val and val not in ("loaded", "ready"):
+            # Basalt supports automatic lazy-reload from "unloaded" on the next
+            # chat request; only reject explicit error/failed/unhealthy states.
+            if val and val not in ("loaded", "ready", "unloaded", "loading"):
                 raise RuntimeError(f"Local AI model '{model}' not ready (status={val})")
         return
 
@@ -354,6 +360,41 @@ def _probe_local_ai(models_url: str, *, model: str, api_key: str, timeout: int) 
 def _strip_inline_think(text: str) -> str:
     cleaned = re.sub(r"<think>.*?</think>", "", text, flags=re.S | re.I).strip()
     return cleaned or text.strip()
+
+
+def _acquire_local_ai_file_lock():
+    """Acquire a cross-process flock on POSIX so multiple services share one local GPU cleanly."""
+    lock_path = _env_setting("LOCAL_AI_LOCK_FILE") or LOCAL_AI_LOCK_FILE
+    if not lock_path or lock_path.lower() == "none":
+        return None
+    try:
+        import fcntl
+    except ImportError:
+        return None
+    try:
+        fh = open(lock_path, "a+", encoding="utf-8")
+        try:
+            os.chmod(lock_path, 0o666)
+        except OSError:
+            pass
+        fcntl.flock(fh.fileno(), fcntl.LOCK_EX)
+        return fh
+    except OSError:
+        return None
+
+
+def _release_local_ai_file_lock(fh) -> None:
+    if fh is None:
+        return
+    try:
+        import fcntl
+        fcntl.flock(fh.fileno(), fcntl.LOCK_UN)
+    except Exception:
+        pass
+    try:
+        fh.close()
+    except Exception:
+        pass
 
 
 def _complete_with_local_ai(messages: list[dict[str, str]]) -> str:
@@ -372,53 +413,58 @@ def _complete_with_local_ai(messages: list[dict[str, str]]) -> str:
         ("LOCAL_AI_TIMEOUT_SECONDS",), LOCAL_AI_TIMEOUT_SECONDS))
     effort = os.environ.get("LOCAL_AI_REASONING_EFFORT", LOCAL_AI_DEFAULT_REASONING_EFFORT).strip()
 
-    now = time.monotonic()
-    with _breaker_lock:
-        recently_ok = probe_cache > 0 and (now - _local_ai_last_ok) < probe_cache
-    if not recently_ok:
-        _probe_local_ai(models_url, model=model, api_key=api_key, timeout=probe_timeout)
+    with _local_ai_thread_lock:
+        lock_fh = _acquire_local_ai_file_lock()
+        try:
+            now = time.monotonic()
+            with _breaker_lock:
+                recently_ok = probe_cache > 0 and (now - _local_ai_last_ok) < probe_cache
+            if not recently_ok:
+                _probe_local_ai(models_url, model=model, api_key=api_key, timeout=probe_timeout)
 
-    payload_body: dict[str, Any] = {
-        "model": model,
-        "messages": messages,
-        "stream": False,
-        "temperature": 0.1,
-    }
-    if effort and effort.casefold() != "omit":
-        payload_body["reasoning_effort"] = effort
+            payload_body: dict[str, Any] = {
+                "model": model,
+                "messages": messages,
+                "stream": False,
+                "temperature": 0.1,
+            }
+            if effort and effort.casefold() != "omit":
+                payload_body["reasoning_effort"] = effort
 
-    headers = {
-        "Content-Type": "application/json",
-        "User-Agent": "teemo-news-translation/1.0",
-    }
-    if api_key:
-        headers["Authorization"] = "Bearer " + api_key
+            headers = {
+                "Content-Type": "application/json",
+                "User-Agent": "teemo-news-translation/1.0",
+            }
+            if api_key:
+                headers["Authorization"] = "Bearer " + api_key
 
-    request = Request(
-        chat_url,
-        data=json.dumps(payload_body, ensure_ascii=False).encode("utf-8"),
-        headers=headers,
-        method="POST",
-    )
-    try:
-        with urlopen(request, timeout=timeout) as response:
-            payload = json.loads(response.read().decode("utf-8"))
-    except HTTPError as exc:
-        detail = _redact(exc.read(2000).decode("utf-8", errors="replace"), api_key)
-        raise RuntimeError(
-            f"Local AI returned HTTP {exc.code}: {detail[:500] or exc.reason}"
-        ) from exc
-    except (URLError, TimeoutError, OSError) as exc:
-        raise RuntimeError(f"Local AI request failed: {exc}") from exc
-    try:
-        content = _strip_inline_think(str(payload["choices"][0]["message"]["content"] or ""))
-    except (KeyError, IndexError, TypeError) as exc:
-        raise RuntimeError("Local AI returned an unexpected response shape") from exc
-    if not content:
-        raise RuntimeError("Local AI returned an empty response")
-    with _breaker_lock:
-        _local_ai_last_ok = time.monotonic()
-    return content
+            request = Request(
+                chat_url,
+                data=json.dumps(payload_body, ensure_ascii=False).encode("utf-8"),
+                headers=headers,
+                method="POST",
+            )
+            try:
+                with urlopen(request, timeout=timeout) as response:
+                    payload = json.loads(response.read().decode("utf-8"))
+            except HTTPError as exc:
+                detail = _redact(exc.read(2000).decode("utf-8", errors="replace"), api_key)
+                raise RuntimeError(
+                    f"Local AI returned HTTP {exc.code}: {detail[:500] or exc.reason}"
+                ) from exc
+            except (URLError, TimeoutError, OSError) as exc:
+                raise RuntimeError(f"Local AI request failed: {exc}") from exc
+            try:
+                content = _strip_inline_think(str(payload["choices"][0]["message"]["content"] or ""))
+            except (KeyError, IndexError, TypeError) as exc:
+                raise RuntimeError("Local AI returned an unexpected response shape") from exc
+            if not content:
+                raise RuntimeError("Local AI returned an empty response")
+            with _breaker_lock:
+                _local_ai_last_ok = time.monotonic()
+            return content
+        finally:
+            _release_local_ai_file_lock(lock_fh)
 
 
 def _redact(value: str, key: str = "") -> str:

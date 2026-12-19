@@ -140,6 +140,23 @@ class LocalAIHybridTests(unittest.TestCase):
         _open, _left, _skip, fails = codex_cli._breaker_state()
         self.assertEqual(fails, 0)
 
+    def test_local_ai_unloaded_status_allows_lazy_reload(self):
+        def fake_urlopen(req, timeout=0):
+            if req.full_url.endswith("/v1/models"):
+                return _FakeResponse({
+                    "data": [{"id": "qwen4", "status": {"value": "unloaded"}, "asleep": False}]
+                })
+            return _FakeResponse({
+                "choices": [{"message": {"content": '{"title":"자동 재로딩 성공","summary":""}'}}]
+            })
+
+        env = {"LOCAL_AI_BASE_URL": "http://100.94.123.40:18080"}
+        with mock.patch.dict(os.environ, env, clear=False), \
+             mock.patch.object(codex_cli, "urlopen", side_effect=fake_urlopen):
+            out = codex_cli.complete([{"role": "user", "content": "hi"}])
+
+        self.assertEqual(out, '{"title":"자동 재로딩 성공","summary":""}')
+
     def test_strip_inline_think_tags(self):
         raw = '<think>internal reasoning</think>\n{"title":"제목","summary":"요약"}'
         self.assertEqual(codex_cli._strip_inline_think(raw), '{"title":"제목","summary":"요약"}')
