@@ -1,3 +1,5 @@
+from dataclasses import replace
+import re
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
@@ -19,6 +21,100 @@ from .forms import NewsCommentForm
 from .models import HiddenNewsArticle, NewsComment, NewsLike
 
 NOTICE='뉴스를 불러오지 못했습니다. 잠시 후 다시 확인해 주세요.'
+LOGO_ONLY_SOURCES=frozenset({'coinness','coinness stock','sbhnews'})
+LOGO_ONLY_DOMAINS=('coinness.com','sbhnews.com')
+
+
+def _normalize_news_text(value):
+    return re.sub(r'[\W_]+','',str(value or '')).casefold()
+
+
+def _is_duplicate_summary(title,summary):
+    norm_summary=_normalize_news_text(summary)
+    if not norm_summary:
+        return True
+    norm_title=_normalize_news_text(title)
+    if not norm_title:
+        return False
+    if norm_summary==norm_title or norm_summary in norm_title:
+        return True
+    if norm_title in norm_summary and len(norm_summary)-len(norm_title)<=25:
+        return True
+    if len(norm_title)>=25 and len(norm_summary)>=25 and norm_title[:25]==norm_summary[:25]:
+        return True
+    return False
+
+
+def _is_logo_only_thumbnail(article):
+    image_url=(article.get('image_url') or '').strip()
+    if not image_url or article.get('video_kind'):
+        return False
+    source=(article.get('source') or '').strip().casefold()
+    if source in LOGO_ONLY_SOURCES or source.startswith('coinness') or source.startswith('sbhnews'):
+        return True
+    try:
+        host=(urlsplit(image_url).hostname or '').lower()
+    except ValueError:
+        return False
+    return any(host==domain or host.endswith('.'+domain) for domain in LOGO_ONLY_DOMAINS)
+
+
+def prepare_article_card(article):
+    return {
+        **article,
+        'hide_summary':_is_duplicate_summary(article.get('title',''),article.get('summary','')),
+        'hide_thumbnail':_is_logo_only_thumbnail(article),
+    }
+
+
+def prepare_article_cards(items):
+    return [prepare_article_card(item) for item in items]
+
+
+def decorate_news_page(page):
+    return replace(page,items=prepare_article_cards(page.items))
+
+
+def _community_question_category(article):
+    category=(article.get('category') or '').strip()
+    if '비자' in category or '체류' in category or '이민' in category:
+        return 'visa'
+    if any(word in category for word in ('여행','관광','맛집','음식')):
+        return 'foodtravel'
+    if any(word in category for word in ('구인','구직','고용','채용')):
+        return 'jobs'
+    return 'questions'
+
+
+def _related_articles(article,economic_news_context=False,root_news_layout=False,limit=3):
+    article_id=article.get('id','')
+    category=(article.get('category') or '').strip()
+    region='글로벌' if (economic_news_context or root_news_layout) else '태국'
+    try:
+        page=news.list_articles(
+            page=1,
+            page_size=limit+1,
+            category=category,
+            include_categories=bool(category),
+            region=region,
+        )
+    except news.NewsUnavailable:
+        return []
+    items=[item for item in page.items if item.get('id')!=article_id][:limit]
+    if len(items)<limit and category:
+        seen={article_id,*(item.get('id') for item in items)}
+        try:
+            fallback=news.list_articles(page=1,page_size=limit+2,region=region)
+        except news.NewsUnavailable:
+            fallback=None
+        if fallback is not None:
+            for item in fallback.items:
+                if item.get('id') not in seen:
+                    items.append(item)
+                    seen.add(item.get('id'))
+                    if len(items)>=limit:
+                        break
+    return prepare_article_cards(items)
 
 def request_page(request):
     try:
@@ -56,12 +152,21 @@ def _listing(request, region='태국', economic_news=False):
         list_params['region']=region_group
     if page>1:
         list_params['page']=page
+    decorated=decorate_news_page(result)
+    region_labels=dict(decorated.region_groups)
+    active_parts=[]
+    if decorated.region_group:
+        active_parts.append(region_labels.get(decorated.region_group,decorated.region_group))
+    if decorated.category:
+        active_parts.append(decorated.category)
     return render_seo(
         request,
         'news/list.html',
         {
-            'news_page':result,'query':query,'category':result.category,
-            'region_group':result.region_group,
+            'news_page':decorated,'query':query,'category':decorated.category,
+            'region_group':decorated.region_group,
+            'has_active_filters':bool(decorated.region_group or decorated.category),
+            'filter_summary':' · '.join(active_parts),
             'list_query':('?'+urlencode(list_params)) if list_params else '',
             'economic_news':economic_news,
             'news_feed':'global' if economic_news else '',
@@ -117,7 +222,7 @@ def _detail_context(request, article, back_url, comment_form=None, root_news_lay
         article.get('full_text',''),request.user.is_authenticated,max_preview=900,
     )
     return {
-        'article':article,
+        'article':prepare_article_card(article),
         'summary_preview':summary_preview,
         'has_summary_continuation':has_summary_continuation,
         'article_body_preview':article_body_preview,
@@ -127,6 +232,12 @@ def _detail_context(request, article, back_url, comment_form=None, root_news_lay
         'liked_by_user':request.user.is_authenticated and NewsLike.objects.filter(article_id=article_id,user=request.user).exists(),
         'comments':NewsComment.objects.filter(article_id=article_id,status=NewsComment.Status.PUBLISHED).select_related('author'),
         'comment_form':comment_form or NewsCommentForm(),
+        'related_articles':_related_articles(
+            article,
+            economic_news_context=economic_news_context,
+            root_news_layout=root_news_layout,
+        ),
+        'community_question_category':_community_question_category(article),
         'root_news_layout':root_news_layout,
         'economic_news_context':economic_news_context,
         'origin_query':request.GET.get('from',''),
@@ -306,55 +417,6 @@ def api_list(request):
     except news.NewsUnavailable:
         return Response({'detail':NOTICE},status=503)
     return Response({'count':result.total,'page':result.page,'page_size':result.page_size,'has_next':result.has_next,'results':result.items})
-
-
-def _require_operator(user):
-    try:
-        services.require_post_operator(user)
-    except APIPermissionDenied as exc:
-        raise PermissionDenied from exc
-
-
-@never_cache
-@require_GET
-def operator_hidden_news(request):
-    _require_operator(request.user)
-    items = HiddenNewsArticle.objects.select_related('hidden_by')
-    return render(
-        request,
-        'news/operator_hidden.html',
-        {'page_obj': Paginator(items, 20).get_page(request.GET.get('page'))},
-    )
-
-
-@never_cache
-@require_POST
-def operator_news_action(request, article_id):
-    _require_operator(request.user)
-    action = request.POST.get('action')
-    if action == 'hide':
-        try:
-            article = news.get_article(article_id)
-        except news.NewsUnavailable:
-            return render(request, 'news/error.html', {'news_error': NOTICE}, status=503)
-        if not article:
-            raise Http404
-        try:
-            services.hide_news_article(request.user, article_id, article)
-        except APINotFound as exc:
-            raise Http404 from exc
-        messages.success(request, '기사를 숨겼습니다. 목록과 상세 페이지에서 내려갔습니다.')
-        if _from_economic_news_list(request.GET.get('from', '')):
-            return redirect('economic-news-list')
-        return redirect('news-list')
-    if action == 'restore':
-        try:
-            services.restore_news_article(request.user, article_id)
-        except APINotFound as exc:
-            raise Http404 from exc
-        messages.success(request, '숨긴 기사를 복원했습니다.')
-        return redirect('operator-hidden-news')
-    return HttpResponseBadRequest('Invalid action.')
 
 
 @api_view(['GET'])

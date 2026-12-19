@@ -10,13 +10,18 @@
 {% if user.is_active and user.is_staff %}<p><a class="btn" href="{% url 'operator-hidden-news' %}">숨긴 기사 관리</a></p>{% endif %}
 <form method="get" class="news-search" role="search" aria-label="{% if economic_news %}경제 뉴스 검색 및 필터{% else %}뉴스 검색 및 필터{% endif %}">
   {% if economic_news %}<input type="hidden" name="feed" value="global">{% endif %}
-  <div class="news-search-grid{% if economic_news %} economic-news-grid{% endif %}">
+  <div class="news-search-grid economic-news-grid">
     <div class="news-filter-field news-query-field">
       <label for="news-query">제목·요약 검색</label>
       <input type="search" id="news-query" name="q" value="{{ query }}" maxlength="200" placeholder="{% if economic_news %}경제·시장 뉴스 검색{% else %}궁금한 태국 소식 검색{% endif %}">
     </div>
+    <button class="btn primary" type="submit">검색</button>
+    <a class="btn" href="{% if economic_news %}{% url 'economic-news-list' %}{% else %}{% url 'news-list' %}{% endif %}">초기화</a>
+  </div>
+  <details class="news-filter-more classification-fields news-sidebar"{% if has_active_filters %} open{% endif %}>
+    <summary><span>{% if economic_news %}분류 필터{% else %}지역·분류 필터{% endif %}</span>{% if filter_summary %}<span class="classification-current">{{ filter_summary }}</span>{% endif %}</summary>
     {% if not economic_news %}
-    <div class="news-filter-field">
+    <div class="field news-filter-field">
       <label for="news-region">지역</label>
       <select id="news-region" name="region">
         <option value="">태국 전체</option>
@@ -24,17 +29,17 @@
       </select>
     </div>
     {% endif %}
-    <div class="news-filter-field">
+    <div class="field news-filter-field">
       <label for="news-category">분류</label>
       <select id="news-category" name="category">
         <option value="">모든 분류</option>
         {% for item in news_page.categories %}<option value="{{ item }}"{% if category == item %} selected{% endif %}>{{ item }}</option>{% endfor %}
       </select>
     </div>
-    <button class="btn primary" type="submit">검색</button>
-    <a class="btn" href="{% if economic_news %}{% url 'economic-news-list' %}{% else %}{% url 'news-list' %}{% endif %}">초기화</a>
-  </div>
-  <p class="news-search-note">{% if economic_news %}경제·금융·시장 관련 글로벌 뉴스를 최신순으로 보여줍니다.{% else %}기사 제목과 한국어 요약에 나온 지역명을 기준으로 분류합니다.{% endif %}</p>
+    <div class="field">
+      <p class="news-search-note">{% if economic_news %}경제·금융·시장 관련 글로벌 뉴스를 최신순으로 보여줍니다.{% else %}기사 제목과 한국어 요약에 나온 지역명을 기준으로 분류합니다.{% endif %}</p>
+    </div>
+  </details>
 </form>
 <p class="meta" id="news-count" data-news-count data-total="{{ news_page.total }}">{{ news_page.items|length }} / {{ news_page.total }}개 기사 표시 중</p>
 <div data-news-live data-news-view="list" data-news-api="{% url 'news-api-list' %}" data-news-detail-template="{% url 'news-detail' 'news-placeholder' %}" data-news-since="{% if news_page.items %}{{ news_page.items.0.published_at|date:'c' }}{% endif %}" data-news-page="{{ news_page.page }}" data-news-query="{{ query }}" data-news-category="{{ category }}" data-news-region="{{ region_group }}" data-news-feed="{{ news_feed }}" data-news-limit="20">

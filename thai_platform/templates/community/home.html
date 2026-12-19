@@ -6,7 +6,7 @@
     <p class="home-hero-description">태국 소식은 한국어로 읽고, 비자·집·생활 정보는 이웃의 경험에서 찾아요.</p>
     <div class="actions home-actions">
       <a class="btn primary home-primary-action" href="{% url 'news-list' %}">태국 뉴스 읽기</a>
-      <a class="btn home-secondary-action" href="{% url 'post-list' %}?category=questions">생활정보 찾기</a>
+      <a class="btn home-secondary-action" href="{% url 'post-list' %}">생활정보 찾기</a>
     </div>
   </div>
 </section>
@@ -27,6 +27,10 @@
       <strong>집·생활</strong>
       <span class="home-start-card-description">집, 통신, 은행 등 생활 정보를 찾아요.</span>
     </a>
+    <a class="home-start-card" href="{% url 'post-list' %}?category=foodtravel">
+      <strong>맛집·여행</strong>
+      <span class="home-start-card-description">이웃이 다녀온 곳과 이동 정보를 확인해요.</span>
+    </a>
     <a class="home-start-card" href="{% url 'post-list' %}?category=market">
       <strong>중고거래</strong>
       <span class="home-start-card-description">필요한 물건을 사고팔고, 거래 정보를 나눠요.</span>
@@ -34,10 +38,6 @@
     <a class="home-start-card" href="{% url 'post-list' %}?category=jobs">
       <strong>구인·구직</strong>
       <span class="home-start-card-description">태국에서 일자리를 찾거나 직원을 모집해요.</span>
-    </a>
-    <a class="home-start-card" href="{% url 'post-list' %}?category=foodtravel">
-      <strong>맛집·여행</strong>
-      <span class="home-start-card-description">이웃이 다녀온 곳과 이동 정보를 확인해요.</span>
     </a>
   </nav>
 </section>
@@ -64,7 +64,7 @@
       <h2 id="home-news-title">태국 주요 소식</h2>
       <a class="btn home-news-more" href="{% url 'news-list' %}">뉴스 전체</a>
     </div>
-    <p class="meta home-news-intro">공개 조건을 충족한 뉴스 · 최신 발행순</p>
+    <p class="meta home-news-intro">방금 올라온 태국 주요 소식 · 최신순</p>
     <button class="news-live-update" type="button" data-news-live data-news-update data-news-view="home" data-news-api="{% url 'news-api-list' %}" data-news-detail-template="{% url 'news-detail' 'news-placeholder' %}" data-news-since="{% if news_page.items %}{{ news_page.items.0.published_at|date:'c' }}{% endif %}" data-news-limit="5" data-news-list-target=".home-news-list" hidden aria-live="polite" aria-atomic="true"></button>
     <div class="news-list home-news-list">
       {% if news_error %}
@@ -82,17 +82,24 @@
     <section class="home-sidebar-section" aria-labelledby="home-sidebar-community-title">
       <p class="hero-label">함께 사는 태국</p>
       <h2 id="home-sidebar-community-title">이웃에게 묻고 답하기</h2>
-      <p>비자, 집, 여행, 중고거래, 일상.<br>혼자 찾기 어려운 답을 함께 나눠요.</p>
-      <nav class="home-community-nav" aria-label="커뮤니티 바로가기">
-        <a href="{% url 'post-list' %}">커뮤니티 전체 보기</a>
-        {% if user.is_authenticated %}<a class="home-my-activity" href="{% url 'my-activity' %}">내 활동 보기</a>{% endif %}
+      <p>비자, 집, 맛집·여행, 중고거래, 일상.<br>혼자 찾기 어려운 답을 함께 나눠요.</p>
+      <div class="actions">
+        <a class="btn primary" href="{% url 'post-create' %}">{% if user.is_authenticated %}글쓰기{% else %}로그인 후 글쓰기{% endif %}</a>
+        <a class="btn" href="{% url 'post-list' %}">커뮤니티 보기</a>
+      </div>
+      {% if user.is_authenticated %}
+      <nav class="home-community-nav" aria-label="내 커뮤니티 바로가기">
+        <a class="home-my-activity" href="{% url 'my-activity' %}">내 활동 보기</a>
       </nav>
+      {% endif %}
     </section>
-    <section class="home-sidebar-section" aria-labelledby="home-news-bridge-title">
-      <p class="hero-label">뉴스에서 생활로</p>
-      <h2 id="home-news-bridge-title">뉴스를 넘어, 태국 생활의 답까지</h2>
-      <p class="meta">기사에 없는 생활 정보는 이웃의 질문과 답변에서 찾아보세요.</p>
-      <a class="btn" href="{% url 'post-list' %}?category=questions">생활 질문과 답변 보기</a>
+    <section class="aside-links" aria-labelledby="home-shortcuts-title">
+      <h2 id="home-shortcuts-title">태국 생활 필수 바로가기</h2>
+      <a href="{% url 'post-list' %}?category=visa">비자·체류<small>체류 준비와 비자 경험 확인</small></a>
+      <a href="{% url 'post-list' %}?category=living">집·생활<small>주거·통신·은행 생활 정보</small></a>
+      <a href="{% url 'post-list' %}?category=foodtravel">맛집·여행<small>이웃이 추천한 맛집과 이동 팁</small></a>
+      <a href="{% url 'post-list' %}?category=market">중고거래<small>교민 중고 물품 사고팔기</small></a>
+      <a href="{% url 'economic-news-list' %}">경제 뉴스<small>글로벌 경제·금융 주요 소식</small></a>
     </section>
   </aside>
 </div>
@@ -100,15 +107,15 @@
 <section class="section home-questions" aria-labelledby="home-questions-title">
   <div class="home-questions-head">
     <div>
-      <h2 id="home-questions-title">이웃의 최근 질문</h2>
+      <h2 id="home-questions-title">이웃의 최근 이야기</h2>
     </div>
-    <a class="home-questions-all" href="{% url 'post-list' %}?category=questions">질문 전체 보기 <span aria-hidden="true">↗</span></a>
+    <a class="home-questions-all" href="{% url 'post-list' %}">전체 보기 <span aria-hidden="true">↗</span></a>
   </div>
   <div class="home-question-feed">
     <div class="home-question-controls">
-      <nav class="home-question-tabs" aria-label="질문 보기 순서">
-        <a class="home-question-tab{% if community_feed_mode == 'recent' %} is-active{% endif %}" href="{% url 'home' %}"{% if community_feed_mode == 'recent' %} aria-current="page"{% endif %}>최근 질문</a>
-        <a class="home-question-tab{% if community_feed_mode == 'helpful' %} is-active{% endif %}" href="{% url 'home' %}?feed=helpful"{% if community_feed_mode == 'helpful' %} aria-current="page"{% endif %}>도움을 받은 질문</a>
+      <nav class="home-question-tabs" aria-label="이야기 보기 순서">
+        <a class="home-question-tab{% if community_feed_mode == 'recent' %} is-active{% endif %}" href="{% url 'home' %}"{% if community_feed_mode == 'recent' %} aria-current="page"{% endif %}>최근 글</a>
+        <a class="home-question-tab{% if community_feed_mode == 'helpful' %} is-active{% endif %}" href="{% url 'home' %}?feed=helpful"{% if community_feed_mode == 'helpful' %} aria-current="page"{% endif %}>도움을 받은 글</a>
       </nav>
       <span class="home-question-sort">{% if community_feed_mode == 'helpful' %}도움 반응 순{% else %}최신 순{% endif %}</span>
     </div>
@@ -124,13 +131,13 @@
       {% empty %}
       <li class="home-question-empty">
         <div>
-          <p class="home-question-empty-title">{% if community_feed_mode == 'helpful' %}아직 도움을 받은 질문이 없어요{% else %}아직 이웃의 질문이 없어요{% endif %}</p>
-          <p class="home-question-empty-copy">{% if community_feed_mode == 'helpful' %}질문에 경험을 나누면 이웃에게 큰 도움이 됩니다.{% else %}태국 생활에서 궁금한 점을 가장 먼저 나눠 보세요.{% endif %}</p>
+          <p class="home-question-empty-title">{% if community_feed_mode == 'helpful' %}아직 도움을 받은 글이 없어요{% else %}아직 이웃의 이야기가 없어요{% endif %}</p>
+          <p class="home-question-empty-copy">{% if community_feed_mode == 'helpful' %}이웃의 글에 경험을 나누면 큰 도움이 됩니다.{% else %}태국 생활에서 궁금한 점이나 경험을 가장 먼저 나눠 보세요.{% endif %}</p>
         </div>
         {% if community_feed_mode == 'helpful' %}
-        <a class="btn" href="{% url 'post-list' %}?category=questions">질문 둘러보기</a>
+        <a class="btn" href="{% url 'post-list' %}">커뮤니티 둘러보기</a>
         {% else %}
-        <a class="btn primary" href="{% url 'post-create' %}?category=questions">첫 질문 남기기</a>
+        <a class="btn primary" href="{% url 'post-create' %}">첫 글 남기기</a>
         {% endif %}
       </li>
       {% endfor %}

@@ -22,7 +22,7 @@ class WebTests(TestCase):
             self.assertIn("media-src 'self' https:", response.headers["Content-Security-Policy"])
             self.assertIn("frame-src 'self' https://www.youtube-nocookie.com https://player.vimeo.com", response.headers["Content-Security-Policy"])
         self.assertContains(self.client.get("/accounts/login/"), "Google 인증 설정 전")
-        self.assertContains(self.client.get("/accounts/login/options/"), "이메일 인증 링크로 가입·로그인")
+        self.assertContains(self.client.get("/accounts/login/options/"), "이메일 인증 링크로 로그인 / 가입")
         self.assertEqual(self.client.post("/accounts/google/login/").status_code, 503)
     def test_home_activity_link_only_for_signed_in_member(self):
         self.assertNotContains(self.client.get('/'), 'class="home-my-activity"')
@@ -52,18 +52,34 @@ class WebTests(TestCase):
 
     def test_home_helpful_questions_use_public_real_votes_only(self):
         home = self.client.get('/')
-        self.assertContains(home, '도움을 받은 질문')
+        self.assertContains(home, '도움을 받은 글')
         empty_helpful = self.client.get('/?feed=helpful')
-        self.assertContains(empty_helpful, '아직 도움을 받은 질문이 없어요')
+        self.assertContains(empty_helpful, '아직 도움을 받은 글이 없어요')
         Helpful.objects.create(user=self.other, post=self.post)
         hidden = Post.objects.create(author=self.owner, title='숨겨진 질문입니다', body='숨겨진 게시글입니다.', region='bangkok', category='living', status=Post.Status.HIDDEN)
         Helpful.objects.create(user=self.other, post=hidden)
         response = self.client.get('/?feed=helpful')
-        self.assertContains(response, '도움을 받은 질문')
+        self.assertContains(response, '도움을 받은 글')
         self.assertContains(response, self.post.title)
         self.assertNotContains(response, hidden.title)
         self.assertEqual(list(response.context['helpful_posts']), [self.post])
         self.assertEqual(list(response.context['community_posts']), [self.post])
+
+    def test_home_recent_feed_shows_public_posts_when_no_questions_exist(self):
+        self.post.delete()
+        food = Post.objects.create(
+            author=self.owner,
+            title='방콕 수쿰빗 로컬 국수 맛집 후기',
+            body='직접 다녀온 방콕 로컬 맛집 추천 후기입니다.',
+            region='bangkok',
+            category='foodtravel',
+        )
+        response = self.client.get('/')
+        self.assertEqual(response.status_code, 200)
+        self.assertContains(response, '이웃의 최근 이야기')
+        self.assertContains(response, food.title)
+        self.assertNotContains(response, '아직 이웃의 이야기가 없어요')
+        self.assertEqual(list(response.context['community_posts']), [food])
 
     def test_desktop_header_links_to_profile_only_when_signed_in(self):
         self.assertNotContains(self.client.get('/'), 'class="account-profile"')
@@ -209,18 +225,22 @@ class WebTests(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertContains(response, '<section class="home-start" aria-labelledby="home-start-title">')
         self.assertContains(response, "태국 생활, 무엇이 궁금하세요?")
-        for category in ["visa", "living", "market", "foodtravel"]:
+        for category in ["visa", "living", "market", "foodtravel", "jobs"]:
             with self.subTest(category=category):
                 self.assertContains(response, f"?category={category}")
         self.assertContains(response, "중고거래")
-        self.assertContains(response, "뉴스에서 생활로")
+        self.assertContains(response, "태국 생활 필수 바로가기")
+        self.assertContains(response, "방금 올라온 태국 주요 소식 · 최신순")
+        self.assertContains(response, "이웃의 최근 이야기")
+        self.assertNotContains(response, "공개 조건을 충족한 뉴스")
+        self.assertNotContains(response, "뉴스에서 생활로")
         self.assertNotContains(response, "읽기 전용 뉴스 연결")
 
     def test_guest_write_actions_explain_login_and_preserve_selected_board(self):
         home = self.client.get("/")
-        self.assertContains(home, 'class="btn home-secondary-action" href="/community/?category=questions">생활정보 찾기</a>')
-        self.assertContains(home, 'class="home-community-nav" aria-label="커뮤니티 바로가기"')
-        self.assertNotContains(home, 'class="btn primary" href="/community/new/"')
+        self.assertContains(home, 'class="btn home-secondary-action" href="/community/">생활정보 찾기</a>')
+        self.assertContains(home, 'class="btn primary" href="/community/new/">로그인 후 글쓰기</a>')
+        self.assertContains(home, 'class="btn" href="/community/">커뮤니티 보기</a>')
         self.assertNotContains(home, "질문 쓰기")
 
         board = self.client.get(reverse("post-list"), {"category": "visa"})
@@ -228,6 +248,7 @@ class WebTests(TestCase):
         self.assertContains(board, 'class="nav-write" href="/community/new/?category=visa"')
         detail = self.client.get(reverse("post-detail", args=[self.post.pk]))
         self.assertContains(detail, 'class="nav-write" href="/community/new/?category=living"')
+        self.assertNotContains(detail, "반응 수는 정보의 정확성이나 전문성을 보증하지 않습니다")
 
         protected = self.client.get(f'{reverse("post-create")}?category=visa')
         self.assertEqual(protected.status_code, 302)
@@ -247,14 +268,20 @@ class WebTests(TestCase):
     def test_community_filter_controls_remain_named_and_grouped_for_compact_layout(self):
         response = self.client.get("/community/")
         self.assertContains(response, '<form class="filters" method="get" aria-label="게시글 검색과 필터">')
+        self.assertContains(response, 'class="field filter-more classification-fields grow"')
         self.assertContains(response, 'class="field filter-status"')
+        self.assertContains(response, '<input type="hidden" id="category" name="category" value="">')
+        self.assertNotContains(response, '<select id="category"')
+        self.assertNotContains(response, '<label for="category">주제</label>')
+        for tab_label in ["비자·체류", "집·생활", "맛집·여행", "중고거래", "구인·구직"]:
+            with self.subTest(tab_label=tab_label):
+                self.assertContains(response, tab_label)
         for control in ['id="q"', 'id="region"', 'id="category"', 'id="resolution"']:
             with self.subTest(control=control):
                 self.assertContains(response, control)
         for label in [
             '<label for="q">제목·내용 검색</label>',
             '<label for="region">지역</label>',
-            '<label for="category">주제</label>',
             '<label for="resolution">해결 상태</label>',
         ]:
             with self.subTest(label=label):
@@ -286,5 +313,8 @@ class WebTests(TestCase):
         app = SocialApp.objects.create(provider="google", name="Test-only OAuth configuration", client_id="test-client-id", secret="test-fixture-not-a-real-secret")
         app.sites.add(Site.objects.get(pk=1))
         response = self.client.get("/accounts/login/")
+        html = response.content.decode()
         self.assertContains(response, "/accounts/google/login/")
-        self.assertContains(response, "Google로 계속하기")
+        self.assertContains(response, '<button class="btn primary" type="submit">Google로 계속하기</button>')
+        self.assertNotContains(response, "공개 오픈 테스트")
+        self.assertLess(html.index("Google로 계속하기"), html.index("password-login-toggle"))
