@@ -1,0 +1,76 @@
+{% extends 'base.html' %}
+{% load socialaccount %}
+{% block title %}내 계정 · TeemoBKK POST{% endblock %}
+{% block content %}
+<section class="editor panel auth-card">
+  <p class="hero-label">MY ACCOUNT</p>
+  <h1>{% if profile %}{% if profile.avatar_image %}<img src="{% url 'member-profile-image' %}" alt="내 프로필 사진" width="64" height="64" class="profile-image">{% else %}<span aria-label="프로필 아이콘">{% if profile.avatar == 'cat' %}🐱{% elif profile.avatar == 'dog' %}🐶{% elif profile.avatar == 'star' %}⭐{% elif profile.avatar == 'flower' %}🌸{% else %}🙂{% endif %}</span>{% endif %} {% endif %}{{ user.username }}님,<br>반갑습니다.</h1>
+  <dl class="auth-details">
+    <dt>닉네임</dt><dd>{{ user.username }}</dd>
+    <dt>이메일 · 비공개</dt><dd>{{ user.email }}</dd>
+    <dt>가입 방식</dt><dd>{% if profile.email_login_enabled %}이메일 인증 링크{% elif profile %}Google 인증{% else %}관리 계정{% endif %}</dd>
+    {% if profile %}<dt>동의한 문서 버전</dt><dd>약관 {{ profile.terms_version }} · 개인정보 {{ profile.privacy_version }}</dd>{% endif %}
+  </dl>
+  {% if profile.is_complete %}<p><a class="btn" href="{% url 'private-messages' %}">쪽지함</a></p>{% endif %}
+  {% if google_connected %}
+    <p class="note">Google 계정이 연결되어 있습니다.</p>
+  {% elif google_link_available %}
+    <div class="note">
+      <strong>Google 로그인 연결</strong>
+      <p>이메일과 같은 주소이며 Google이 인증한 계정만 연결됩니다. 계속하면 Google에서 다시 인증을 요청합니다.</p>
+      <form method="post" action="{% provider_login_url 'google' process='connect' action='reauthenticate' %}">
+        {% csrf_token %}
+        <button class="btn" type="submit">Google 계정 연결</button>
+      </form>
+    </div>
+  {% endif %}
+  {% if profile %}
+  <section class="note" aria-labelledby="profile-edit-heading">
+    <h2 id="profile-edit-heading">프로필 수정</h2>
+    <p>닉네임은 변경 후 30일이 지나야 다시 변경할 수 있습니다.</p>
+    <form method="post" action="{% url 'member-profile-edit' %}">
+      {% csrf_token %} {{ nickname_form.as_p }}
+      <button class="btn" type="submit">닉네임 저장</button>
+    </form>
+    <p>사진은 본인 계정에서만 보입니다. PNG 또는 JPEG, 최대 1MB.</p>
+    <form method="post" enctype="multipart/form-data" action="{% url 'member-profile-image' %}">
+      {% csrf_token %}
+      <label for="profile-image">프로필 사진</label>
+      <input id="profile-image" name="image" type="file" accept="image/png,image/jpeg" required>
+      <button class="btn" type="submit">사진 저장</button>
+    </form>
+    {% if profile.avatar_image %}<form method="post" action="{% url 'member-profile-image' %}">{% csrf_token %}<button class="btn" name="remove" value="1" type="submit">사진 삭제</button></form>{% endif %}
+    <form method="post" action="{% url 'member-profile-avatar' %}">
+      {% csrf_token %} {{ avatar_form.as_p }}
+      <button class="btn" type="submit">아이콘 저장</button>
+    </form>
+  </section>
+  {% endif %}
+  {% if profile.email_login_enabled and not user.has_usable_password %}
+    <p class="note"><a href="{% url 'password-set' %}">비밀번호 설정</a><br>이메일 인증 링크로 로그인한 뒤 비밀번호를 설정하면 다음부터 이메일과 비밀번호로 로그인할 수 있습니다.</p>
+  {% endif %}
+  {% if answer_email_form %}
+    <section class="note" aria-labelledby="answer-email-heading">
+      <h2 id="answer-email-heading">질문 답변 알림</h2>
+      <p>새 답변이 등록되면 이메일로 알려드립니다. 답변 내용은 이메일에 포함하지 않습니다. 알림은 언제든 끌 수 있습니다.</p>
+      <form method="post" action="{% url 'member-profile' %}">
+        {% csrf_token %}
+        {{ answer_email_form.non_field_errors }}
+        <label for="{{ answer_email_form.email_answer_notifications.id_for_label }}">
+          {{ answer_email_form.email_answer_notifications }}
+          {{ answer_email_form.email_answer_notifications.label }}
+        </label>
+        {% for error in answer_email_form.email_answer_notifications.errors %}
+          <p class="error" role="alert">{{ error }}</p>
+        {% endfor %}
+        <button class="btn" type="submit">알림 설정 저장</button>
+      </form>
+    </section>
+  {% endif %}
+  <div class="actions">
+    <a class="btn primary" href="{% url 'post-create' %}">질문 쓰기</a>
+    <a class="btn" href="{% url 'member-deactivate' %}">계정 비활성화·삭제 검토 요청</a>
+  </div>
+  <p class="meta">요청하면 로그인은 즉시 중단됩니다. 질문·답변은 유지되며, 계정 삭제는 운영자가 검토합니다. 이메일·Google 계정 복구는 해당 제공자 절차를 이용해 주세요.</p>
+</section>
+{% endblock %}

@@ -1,0 +1,879 @@
+"""Market-first public homepage, independent of dashboard templates.
+
+Homepage market-view teasers use the matching sections in the Substack archive API.
+Script previews are actual publication images, never reconstructed charts.
+"""
+import sys
+from pathlib import Path
+
+# Repository-root bootstrap: this file lives under pages/build/, but the code is
+# imported as pages.build.<module> with the repository root on sys.path.
+_REPO_ROOT = Path(__file__).resolve().parent.parent.parent
+if str(_REPO_ROOT) not in sys.path:
+    sys.path.insert(0, str(_REPO_ROOT))
+
+from html import escape
+
+
+import json
+import re
+import time
+from html.parser import HTMLParser
+from urllib.parse import urlsplit
+from urllib.request import Request, urlopen
+from pages.build import theme
+
+_SUBSTACK_POSTS_URL = "https://teemobkk.substack.com/api/v1/posts?limit=50"
+# Substack section IDs are taken from the publication's live archive API.
+SUBSTACK_PERSPECTIVES_SECTION_ID = 463490  # /s/319 — 관점 분석
+SUBSTACK_TRADING_SECTION_ID = 498384       # /s/5d2 — 트레이딩
+_CACHE_FILES = {
+    SUBSTACK_PERSPECTIVES_SECTION_ID: _REPO_ROOT / "perspectives_cache.json",
+    SUBSTACK_TRADING_SECTION_ID: _REPO_ROOT / "trading_cache.json",
+}
+_CACHE_TTL_SECONDS = 3600
+_CACHE_VERSION = 2
+
+
+class _ParagraphCollector(HTMLParser):
+    """Collect paragraph text from Substack HTML without emitting markup."""
+
+    def __init__(self):
+        super().__init__(convert_charrefs=True)
+        self.paragraphs = []
+        self._inside_paragraph = False
+        self._skip_depth = 0
+        self._paragraph = []
+
+    def handle_starttag(self, tag, attrs):
+        if tag in {"script", "style", "noscript"}:
+            self._skip_depth += 1
+        elif tag == "p" and not self._skip_depth:
+            self._inside_paragraph = True
+            self._paragraph = []
+
+    def handle_endtag(self, tag):
+        if tag in {"script", "style", "noscript"} and self._skip_depth:
+            self._skip_depth -= 1
+        elif tag == "p" and self._inside_paragraph:
+            text = re.sub(r"\s+", " ", " ".join(self._paragraph)).strip()
+            if text:
+                self.paragraphs.append(text)
+            self._inside_paragraph = False
+            self._paragraph = []
+
+    def handle_data(self, data):
+        if self._inside_paragraph and not self._skip_depth:
+            self._paragraph.append(data)
+
+
+def _body_excerpt(body_html, limit=190):
+    parser = _ParagraphCollector()
+    try:
+        parser.feed(str(body_html or ""))
+    except (ValueError, TypeError):
+        return ""
+    candidates = [
+        paragraph for paragraph in parser.paragraphs
+        if len(paragraph) >= 40 and not re.match(r"(?i)^by\s+teemobkk\b", paragraph)
+    ]
+    if not candidates:
+        return ""
+    excerpt = candidates[0]
+    if len(excerpt) > limit:
+        excerpt = excerpt[:limit - 1].rsplit(" ", 1)[0].rstrip(" ,;:—–-") + "…"
+    return excerpt
+
+
+def _safe_cover_image(value):
+    image = str(value or "").strip()
+    try:
+        parsed = urlsplit(image)
+    except ValueError:
+        return ""
+    host = (parsed.hostname or "").lower()
+    if parsed.scheme != "https" or not (
+        host == "substackcdn.com"
+        or host.endswith(".substackcdn.com")
+        or host == "substack-post-media.s3.amazonaws.com"
+    ):
+        return ""
+    return image
+
+
+def _substack_image_html(post):
+    image = _safe_cover_image(post.get("image"))
+    if not image:
+        return ""
+    title = escape(str(post.get("title") or ""), quote=True)
+    return ('<img class="substack-post-image" src="{}" alt="{}" '
+            'loading="lazy" decoding="async">').format(escape(image, quote=True), title)
+
+
+def _substack_link_attrs(post):
+    url = str(post.get("url") or "")
+    if url.startswith("https://teemobkk.substack.com/"):
+        return ' target="_blank" rel="noopener noreferrer"'
+    return ""
+
+INDICATORS = (
+    {
+        "code": "fpkVFwl2",
+        "title": "Teemo Supply and Demand Zone",
+        "image": "https://s3.tradingview.com/f/fpkVFwl2_big.png",
+        "alt": "Teemo Supply and Demand Zone 지표 적용 예시",
+        "description": "수요/공급 구간 자동 식별, S/D Flip 추적, 거래량(HVP) 검증. 핵심 가격대에서 반응을 살펴보는 도구입니다.",
+    },
+    {
+        "code": "e3AY6AxC",
+        "title": "Teemo Elliott Wave",
+        "image": "https://s3.tradingview.com/e/e3AY6AxC_big.png",
+        "alt": "Teemo Elliott Wave 지표 적용 예시",
+        "description": "엘리어트 파동 자동 카운팅, 실시간 추적. 파동 구조와 다음 시나리오를 살펴보는 보조 도구로 활용하세요.",
+    },
+)
+INDICATOR_PROFILE_URL = "https://kr.tradingview.com/u/TeemoBKK/#published-scripts"
+
+
+def _valid_posts(posts):
+    return isinstance(posts, list) and all(
+        isinstance(post, dict) and post.get("title") and post.get("date")
+        and post.get("url", "").startswith("https://teemobkk.substack.com/")
+        for post in posts
+    )
+
+
+def _read_cache(section_id):
+    try:
+        with _CACHE_FILES[section_id].open(encoding="utf-8") as handle:
+            cached = json.load(handle)
+        if (not isinstance(cached, dict) or cached.get("section_id") != section_id
+                or cached.get("version") != _CACHE_VERSION):
+            return None
+        posts = cached.get("posts")
+        return posts if _valid_posts(posts) else None
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        return None
+
+
+def _fresh_cache(section_id):
+    try:
+        if time.time() - _CACHE_FILES[section_id].stat().st_mtime < _CACHE_TTL_SECONDS:
+            return _read_cache(section_id)
+    except OSError:
+        pass
+    return None
+
+
+def _fetch_posts(section_id):
+    request = Request(_SUBSTACK_POSTS_URL, headers={"User-Agent": "TeemoBKK homepage builder/1.0"})
+    with urlopen(request, timeout=8) as response:
+        payload = json.load(response)
+    # Substack's archive endpoint currently wraps posts and the cursor in an object.
+    # Accept the older bare-list response too, so a format change does not hide content.
+    items = payload.get("posts", []) if isinstance(payload, dict) else payload
+    posts = []
+    for item in items if isinstance(items, list) else []:
+        if not isinstance(item, dict) or item.get("section_id") != section_id:
+            continue
+        title = str(item.get("title") or "").strip()
+        url = str(item.get("canonical_url") or "").strip()
+        date = str(item.get("post_date") or "")[:10]
+        if not title or not url.startswith("https://teemobkk.substack.com/") or len(date) != 10:
+            continue
+        posts.append({
+            "title": title,
+            "date": date,
+            "url": url,
+            "summary": _body_excerpt(item.get("body_html"))
+            or str(item.get("subtitle") or item.get("description") or "").strip(),
+            "image": _safe_cover_image(item.get("cover_image")),
+        })
+    posts.sort(key=lambda post: post["date"], reverse=True)
+    return posts[:10]
+
+
+def _write_cache(section_id, posts):
+    cache_file = _CACHE_FILES[section_id]
+    temporary = cache_file.with_name(cache_file.name + ".tmp")
+    try:
+        with temporary.open("w", encoding="utf-8") as handle:
+            json.dump({"fetched_at": int(time.time()), "section_id": section_id,
+                       "version": _CACHE_VERSION, "posts": posts},
+                      handle, ensure_ascii=False, indent=2)
+            handle.write("\n")
+        temporary.replace(cache_file)
+    except OSError:
+        try:
+            temporary.unlink()
+        except OSError:
+            pass
+
+
+def substack_section_posts(section_id, limit=10):
+    """Use a one-hour cache, refreshing it when the caller needs more posts."""
+    if section_id not in _CACHE_FILES:
+        raise ValueError("unsupported Substack section")
+    limit = max(1, min(10, int(limit)))
+    fresh = _fresh_cache(section_id)
+    if fresh and len(fresh) >= limit:
+        return fresh[:limit]
+    try:
+        posts = _fetch_posts(section_id)
+        _write_cache(section_id, posts)
+        return posts[:limit]
+    except (OSError, ValueError, TypeError, json.JSONDecodeError):
+        pass
+    return (_read_cache(section_id) or [])[:limit]
+
+
+def editorial_posts(limit=3):
+    """Return posts from the Substack '관점 분석' section only."""
+    return substack_section_posts(SUBSTACK_PERSPECTIVES_SECTION_ID, limit)
+
+
+def trading_posts(limit=10):
+    """Return posts from the Substack '트레이딩' section only."""
+    return substack_section_posts(SUBSTACK_TRADING_SECTION_ID, limit)
+
+PAGE = r'''<!doctype html>
+<html lang="ko">
+<head>
+<meta charset="utf-8">
+__THEME_HEAD__
+<script>try{if(!window.matchMedia||!window.matchMedia("(prefers-reduced-motion: reduce)").matches)document.documentElement.classList.add("reveal-enabled");}catch(e){}</script>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>TeemoBKK | 차트보다 먼저 읽는 뉴스</title>
+<meta name="description" content="시장이 움직이는 이유를 전합니다. 금리와 정책, 지정학과 수급까지. 트레이더의 경제 뉴스와 시장 관점, 무료 트레이딩뷰 지표.">
+<meta name="theme-color" content="#f0f0ee">
+<meta name="color-scheme" content="light dark">
+<meta property="og:type" content="website">
+<meta property="og:locale" content="ko_KR">
+<meta property="og:title" content="TeemoBKK | 차트보다 먼저 읽는 뉴스">
+<meta property="og:description" content="시장이 움직이는 이유를 전합니다. 금리와 정책, 지정학과 수급까지.">
+<meta property="og:url" content="https://teemobkk.io/">
+<meta property="og:image" content="https://teemobkk.io/assets/landing/hero-editorial.webp">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="canonical" href="https://teemobkk.io/">
+<link rel="icon" href="/favicon.ico" sizes="any">
+<link rel="apple-touch-icon" href="/apple-touch-icon.png">
+<style>
+__SHARED_THEME_CSS__
+/* Warm stone paper, deep ink, and a single editorial green. */
+*{box-sizing:border-box}html{scroll-padding-top:96px}body{margin:0;background:var(--bg);color:var(--text);font-family:var(--sans);line-height:1.75;-webkit-font-smoothing:antialiased}a{color:inherit;text-decoration:none}button{font:inherit}a,button{-webkit-tap-highlight-color:transparent}a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}a:hover{color:var(--accent)}button{cursor:pointer}[hidden]{display:none!important}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.wrap{max-width:var(--content);margin:auto;padding-inline:clamp(20px,4vw,40px)}
+.skip{position:fixed;left:16px;top:16px;z-index:60;transform:translateY(-160%);padding:11px 16px;border-radius:2px;background:var(--accent);color:#ffffff;font-weight:700;transition:transform .15s ease}
+.skip:focus,.skip:focus-visible{transform:none}
+.skip:focus-visible{outline:3px solid var(--text);outline-offset:2px}
+
+/* Motion is progressive enhancement: content is visible without it. */
+@keyframes hero-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
+@media(prefers-reduced-motion:no-preference){
+ .hero-copy h1,.hero-copy .intro,.hero-actions,.hero-index{animation:hero-in .7s cubic-bezier(.2,.7,.2,1) both}
+ .hero-copy .intro{animation-delay:.08s}
+ .hero-actions{animation-delay:.16s}
+ .hero-index{animation-delay:.22s}
+}
+.reveal-enabled .section > *:not(noscript),.reveal-enabled .about > *{opacity:0;transform:translateY(14px);transition:opacity .55s ease,transform .55s ease}
+.reveal-enabled .section.is-visible > *:not(noscript),.reveal-enabled .about.is-visible > *{opacity:1;transform:none}
+.reveal-enabled .section > :nth-child(2),.reveal-enabled .about > :nth-child(2){transition-delay:70ms}
+.reveal-enabled .section > :nth-child(3),.reveal-enabled .about > :nth-child(3){transition-delay:140ms}
+.reveal-enabled .section > :nth-child(4),.reveal-enabled .about > :nth-child(4){transition-delay:210ms}
+.reveal-enabled .section > :nth-child(5),.reveal-enabled .about > :nth-child(5){transition-delay:280ms}
+.reveal-enabled .section > :nth-child(6),.reveal-enabled .about > :nth-child(6){transition-delay:350ms}
+.reveal-enabled .section > :nth-child(7),.reveal-enabled .about > :nth-child(7){transition-delay:420ms}
+.reveal-enabled .section > :nth-child(8),.reveal-enabled .about > :nth-child(8){transition-delay:490ms}
+.reveal-enabled .news-strip img{transform:scale(1.035);transition:transform 1.3s ease}
+.reveal-enabled .section.is-visible .news-strip img{transform:scale(1)}
+@media(prefers-reduced-motion:no-preference){
+ @keyframes image-settle{from{transform:scale(1.035)}to{transform:none}}
+ .hero-image img{animation:image-settle 1.3s ease both}
+}
+
+/* First viewport: what the publication is, in type. */
+.hero{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(280px,.65fr);gap:clamp(28px,5vw,72px);align-items:start;padding:clamp(40px,6vw,78px) 0 clamp(36px,5vw,64px)}
+.hero-copy{min-width:0}
+.hero-aside{min-width:0;display:flex;flex-direction:column;gap:24px}
+.hero-image{margin:0;overflow:hidden;background:var(--surface2)}
+.hero-image img{display:block;width:100%;height:clamp(140px,14vw,180px);object-fit:cover;object-position:center 42%}
+h1{font-size:clamp(38px,6.4vw,76px);line-height:1.02;letter-spacing:-.055em;margin:0;font-weight:800;word-break:keep-all}
+h1 .hl{color:var(--accent)}
+.intro{max-width:56ch;color:var(--muted);font-size:17px;line-height:1.75;margin:22px 0 30px;word-break:keep-all}
+.hero-actions{display:flex;flex-wrap:wrap;gap:10px;margin:0}
+.hero-index{list-style:none;margin:0;padding:0;display:grid;gap:18px}
+.hero-index a{display:flex;flex-direction:column;gap:4px;padding:0}
+.hero-index strong{font-size:17px;font-weight:750;letter-spacing:-.01em}
+.hero-index span:last-child{font-size:13.5px;line-height:1.55;color:var(--muted)}
+.hero-index a:hover strong{color:var(--accent)}
+
+section{scroll-margin-top:24px}
+.section{padding:clamp(42px,5vw,68px) 0}
+.sec-head{display:block;margin-bottom:10px}
+h2{font-size:clamp(24px,3vw,34px);line-height:1.18;letter-spacing:-.035em;margin:0;font-weight:800}
+.section-intro{margin:10px 0 0;color:var(--muted);font-size:17px;max-width:60ch;word-break:keep-all}
+.section-link{display:inline-flex;align-items:center;min-height:44px;margin-top:14px;color:var(--accent);font:600 17px/1.5 var(--sans);letter-spacing:0}
+.section-link:hover{text-decoration:underline;text-underline-offset:5px}
+.news-status{display:flex;flex-wrap:wrap;align-items:center;gap:10px 18px;margin:20px 0 0;color:var(--muted);font-family:var(--sans);font-size:13.5px}
+.news-status .live{color:var(--accent)}
+.news-new{position:fixed;z-index:140;top:calc(env(safe-area-inset-top,0px) + 4px);left:50%;transform:translateX(-50%);display:inline-flex;align-items:center;justify-content:center;min-height:48px;max-width:calc(100vw - 28px);padding:9px 18px;border:1px solid transparent;border-radius:999px;background:var(--surface2);color:var(--accent);font-family:var(--sans);font-size:14px;font-weight:700;white-space:nowrap;cursor:pointer;box-shadow:0 8px 24px rgba(0,0,0,.24);transition:background .18s ease,color .18s ease,transform .18s ease}
+.news-new:hover{background:var(--accent);color:var(--bg);transform:translate(-50%,-1px)}
+.news-new[hidden]{display:none}
+.news-new:focus-visible{outline:3px solid var(--accent);outline-offset:3px}
+.retry{min-height:44px;background:var(--surface2);color:var(--text);border:0;border-radius:2px;padding:7px 14px;font-family:var(--sans);font-size:13.5px}
+.retry:hover{background:var(--text);color:var(--bg)}
+.news-list{display:grid;gap:16px;margin-top:14px}
+.news-row{display:flex;align-items:baseline;gap:16px}
+.news-row a{display:flex;align-items:baseline;gap:16px;flex:1;min-width:0}
+.news-row a:hover .ntitle{color:var(--accent)}
+.ntime{font-family:var(--sans);font-size:13.5px;color:var(--muted);white-space:nowrap;flex-shrink:0}
+.ntopic{font-family:var(--sans);font-size:13.5px;color:var(--accent);white-space:nowrap;flex-shrink:0}
+.ntitle{font-size:17px;font-weight:600;line-height:1.5;overflow:hidden;text-overflow:ellipsis;display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;word-break:keep-all}
+.ntitle .ext{color:var(--muted);font-size:13.5px}
+.empty{color:var(--muted);padding:26px 0;font-size:17px}
+.loading-line{height:14px;background:var(--surface2);margin:14px 0;border-radius:2px;max-width:88%}
+.loading-line.short{max-width:40%;height:11px}
+/* The news image is a compact strip below the headlines and the section link. */
+.news-strip{position:relative;margin:26px 0 0;height:160px;overflow:hidden;background:var(--surface2)}
+.news-strip img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 42%}
+.news-strip::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(23,26,24,0) 38%,rgba(23,26,24,.8))}
+.news-strip figcaption{position:absolute;left:0;right:0;bottom:0;z-index:1;padding:12px 16px;color:#f2f2f1;font-size:13.5px;line-height:1.5;word-break:keep-all}
+.posts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 40px;margin-top:26px}
+.post{display:flex;flex-direction:column;padding:0}
+.post:first-child{grid-column:1/-1;max-width:60ch}
+.post:first-child h3{font-size:20px;line-height:1.35}
+.post time{display:block;margin:0 0 10px;font:400 13.5px/1.5 var(--sans);color:var(--muted)}
+.post h3{font-size:20px;line-height:1.35;letter-spacing:-.025em;margin:0 0 8px;font-weight:750;word-break:keep-all}
+.post h3 a:hover{color:var(--accent)}
+.post p{font-size:17px;color:var(--text);margin:0;line-height:1.75;max-width:60ch;word-break:keep-all}
+.post .substack-post-image{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;margin:0 0 14px;background:var(--surface2)}
+.post .read{display:inline-flex;align-items:center;min-height:40px;color:var(--accent);font:600 13.5px/1.5 var(--sans);margin-top:10px}
+.post .read:hover{text-decoration:underline;text-underline-offset:4px}
+.note{font-size:13.5px;color:var(--muted);margin-top:22px;max-width:60ch;line-height:1.75}
+__INDICATOR_CSS__
+
+/* The phrase and connectors move as one left-to-right sequence. */
+.kinetic{background:var(--ink);color:#f2f2f1;padding:clamp(54px,7vw,92px) 0;overflow:hidden}
+.kinetic-inner{max-width:var(--content);margin:auto;padding-inline:clamp(20px,4vw,40px)}
+.kinetic-flow{display:grid;grid-template-columns:minmax(0,1fr) clamp(44px,5vw,70px) minmax(0,1fr) clamp(44px,5vw,70px) minmax(0,1fr);column-gap:clamp(8px,1vw,16px);align-items:center;list-style:none;margin:0;padding:0}
+.kinetic-step{min-width:0;margin:0;overflow:hidden;color:#f2f2f1;font-size:clamp(32px,4.6vw,62px);line-height:1.08;letter-spacing:-.055em;font-weight:800;word-break:keep-all}
+.kinetic-copy{display:block}
+.kinetic-copy>span{display:block}
+.kinetic-arrow{display:flex;align-items:center;justify-content:center;color:var(--accent-bright);font-size:clamp(42px,4.5vw,64px);font-weight:600;line-height:1}
+.kinetic-arrow span{display:block;transform-origin:center}
+@keyframes kinetic-arrive{
+ 0%,14%,28%,88%,100%{opacity:1;transform:translate3d(0,0,0) scale(1)}
+ 18%{opacity:.08;transform:translate3d(var(--kinetic-enter-x,-78px),14px,0) rotate(-4deg) scale(.78)}
+ 21%{opacity:1;transform:translate3d(14px,-4px,0) rotate(1deg) scale(1.1)}
+ 24%{transform:translate3d(-4px,0,0) rotate(-.35deg) scale(.99)}
+}
+@keyframes kinetic-arrow-pulse{
+ 0%,14%,100%{opacity:.62;transform:scale(.82)}
+ 20%{opacity:.82;transform:scale(.92)}
+ 23%{opacity:1;transform:scale(1.24)}
+ 27%,88%{opacity:.78;transform:scale(1)}
+}
+@media(prefers-reduced-motion:no-preference){
+ .kinetic-copy{animation:kinetic-arrive 6.6s cubic-bezier(.16,1,.3,1) infinite}
+ .kinetic-step:nth-child(3) .kinetic-copy{animation-delay:.2s}
+ .kinetic-step:nth-child(5) .kinetic-copy{animation-delay:.4s}
+ .kinetic-arrow span{animation:kinetic-arrow-pulse 6.6s ease-in-out infinite}
+ .kinetic-arrow:nth-child(2) span{animation-delay:.2s}
+ .kinetic-arrow:nth-child(4) span{animation-delay:.4s}
+}
+.about{display:grid;grid-template-columns:1.1fr .9fr;gap:clamp(28px,6vw,72px);padding:clamp(42px,5vw,68px) 0 0}
+.about p{color:var(--text);font-size:17px;margin:10px 0;word-break:keep-all;max-width:58ch}
+.about h3{font-size:17px;margin:0 0 12px;font-family:var(--sans);letter-spacing:0;text-transform:none;color:var(--text);font-weight:700}
+.about ul{list-style:none;padding:0;margin:0;color:var(--muted);font-size:17px}
+.about li{margin:10px 0;padding-left:18px;position:relative;line-height:1.65}
+.about li::before{content:"";position:absolute;left:0;top:.72em;width:6px;height:6px;border-radius:50%;background:var(--accent)}
+@media(max-width:1023px){
+ .hero{grid-template-columns:1fr;align-items:start;gap:34px}
+ .hero-index{max-width:520px}
+ .posts{grid-template-columns:1fr;gap:26px}
+ .post:first-child{grid-column:auto;max-width:none}
+ .post:first-child h3{font-size:20px}
+ .about{grid-template-columns:1fr;gap:28px}
+}
+@media(max-width:767px){
+ .wrap{padding-inline:20px}
+ .hero{padding:32px 0 36px}
+ h1{letter-spacing:-.045em}
+ .intro{font-size:17px;margin:18px 0 24px}
+ .section{padding:34px 0}
+ .news-row{gap:10px}
+ .news-row a{flex-wrap:wrap;gap:4px 10px}
+ .ntime{font-size:13.5px}
+ .ntitle{font-size:17px;flex-basis:100%}
+ .news-strip{height:120px;margin-top:20px}
+ .news-strip figcaption{font-size:13.5px;padding:9px 12px}
+ .news-new{top:calc(env(safe-area-inset-top,0px) + 4px);min-height:46px;padding:8px 15px;font-size:13.5px}
+ .post h3{font-size:20px;line-height:1.35}
+ .post:first-child h3{font-size:20px}
+ .post p{font-size:17px}
+ .kinetic{padding:42px 0}
+ .kinetic-flow{grid-template-columns:minmax(0,1fr);row-gap:8px}
+ .kinetic-step{font-size:clamp(32px,9vw,42px);line-height:1.02;--kinetic-enter-x:-46px}
+ .kinetic-copy>span{display:inline}
+ .kinetic-arrow{min-height:32px;transform:rotate(90deg)}
+}
+@media(prefers-reduced-motion:reduce){
+ .reveal-enabled .section > *:not(noscript),.reveal-enabled .about > *{opacity:1;transform:none;transition:none}
+ .reveal-enabled .news-strip img,.hero-image img{transform:none;transition:none;animation:none}
+ .kinetic-copy{animation:none!important;opacity:1;transform:none}
+ *,*::before,*::after{transition:none!important;animation:none!important}
+}
+
+/* Page-level duplication of the shared type scale, brand and section rules was retired;
+   the newsroom identity now comes from theme.shared_css() once. */
+/* Section rhythm and type scale live once above; retired page-level overrides removed. */
+</style>
+</head>
+<body>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+__HEADER__
+
+<main id="main">
+<div class="wrap">
+<section class="hero" aria-labelledby="headline">
+  <div class="hero-copy">
+    <h1 id="headline">차트보다 먼저<br><span class="hl">읽는 뉴스</span></h1>
+    <p class="intro">방콕에서 읽는 시장 테이프. 금리와 정책, 지정학과 수급을 모아 오늘 시장이 움직인 이유를 설명하고, 관점과 차트로 다시 검증합니다.</p>
+    <div class="hero-actions"><a class="button primary" href="/news/ko/">오늘의 시장 보기</a><a class="button" href="/perspectives/">관점 읽기</a></div>
+  </div>
+  <div class="hero-aside">
+    <figure class="hero-image">
+      <img src="/assets/landing/hero-editorial.webp" width="1672" height="941" loading="eager" decoding="async" fetchpriority="high" alt="방콕의 편집 데스크에서 경제 뉴스와 시장 차트를 함께 살펴보는 장면">
+    </figure>
+    <ul class="hero-index" aria-label="TeemoBKK 구성">
+      <li><a href="/news/ko/"><strong>경제 뉴스</strong><span>5분마다 갱신되는 시장 헤드라인</span></a></li>
+      <li><a href="/perspectives/"><strong>시장 관점</strong><span>생각이 바뀌는 조건의 기록</span></a></li>
+      <li><a href="/indicators/"><strong>트레이딩뷰 지표</strong><span>구조를 읽는 무료 도구</span></a></li>
+    </ul>
+  </div>
+</section>
+<section class="section" id="news" aria-labelledby="news-title"><div class="sec-head"><h2 id="news-title">최근 경제 뉴스</h2></div><p class="section-intro">금리와 경기, 기업과 정책, 지정학까지. 시장에 연결되는 소식을 원문과 시각으로 확인하세요.</p><div class="news-status"><span class="live">● 자동 수집 · 한국어로 표시</span><span id="update-status" role="status">수집 상태 확인 중</span><button class="news-new" id="news-new" type="button" hidden aria-live="polite" aria-atomic="true"></button><button class="retry" id="retry" type="button" hidden>다시 불러오기</button></div><div class="news-list" id="news-list" aria-busy="true"><div class="loading-line short"></div><div class="loading-line"></div><div class="loading-line"></div></div><noscript><p>뉴스 목록을 불러오려면 자바스크립트가 필요합니다. <a href="/news/ko/">경제 뉴스 페이지에서 확인하세요.</a></p></noscript><a class="section-link" href="/news/ko/">전체 뉴스 보기 →</a><figure class="news-strip"><img src="/assets/landing/news-editorial.webp" width="1536" height="1024" loading="lazy" decoding="async" alt="방콕의 편집 데스크에서 경제 뉴스와 시장 자료를 살펴보는 장면"><figcaption>뉴스는 원문과 게시 시각을 확인해 읽습니다.</figcaption></figure></section>
+<section class="kinetic" aria-label="시장을 읽는 방식"><div class="kinetic-inner"><ol class="kinetic-flow"><li class="kinetic-step"><span class="kinetic-copy"><span>뉴스를</span> 읽고</span></li><li class="kinetic-arrow" aria-hidden="true" role="presentation"><span>→</span></li><li class="kinetic-step"><span class="kinetic-copy"><span>관점을</span> 세우고</span></li><li class="kinetic-arrow" aria-hidden="true" role="presentation"><span>→</span></li><li class="kinetic-step"><span class="kinetic-copy"><span>차트로</span> 검증한다</span></li></ol></div></section>
+<section class="section" id="perspectives" aria-labelledby="perspectives-title"><div class="sec-head"><h2 id="perspectives-title">시장 관점</h2></div><p class="section-intro">뉴스와 차트를 어떻게 읽는지, 어떤 조건에서 생각을 바꾸는지. 트레이더로서의 판단을 기록합니다.</p><div class="posts">__POSTS__</div><a class="section-link" href="https://teemobkk.substack.com/s/319" target="_blank" rel="noopener noreferrer">Substack 관점 분석 전체 보기 ↗</a> <a class="section-link" href="/blog/">블로그 글 더 보기 →</a><p class="note">각 글은 작성 당시의 개인적인 관점입니다. 가격과 시나리오는 현재 시점과 다를 수 있습니다.</p></section>
+<section class="section" id="indicators" aria-labelledby="indicators-title"><div class="sec-head"><h2 id="indicators-title">직접 만든 트레이딩뷰 지표</h2></div><p class="section-intro">차트의 구조와 파동을 살펴보는 도구입니다. 공식 트레이딩뷰 페이지에서 무료로 사용할 수 있습니다.</p><div class="indicators">__INDICATORS__</div><a class="section-link" href="/indicators/">지표 전체 보기 →</a><a class="section-link" href="https://kr.tradingview.com/u/TeemoBKK/#published-scripts" target="_blank" rel="noopener noreferrer me">트레이딩뷰 전체 지표 보기 ↗</a><p class="note">파동 카운팅과 목표 구간은 진행 중인 가격에 따라 달라질 수 있습니다. 사용 조건과 설정은 각 지표 페이지에서 확인하세요.</p></section>
+<section class="about" aria-labelledby="about-title"><div><div class="sec-head"><h2 id="about-title">TeemoBKK에 대하여</h2></div><p>경제 뉴스를 모으고, 시장을 바라보는 관점을 쓰며, 차트에서 사용하는 지표를 만듭니다.</p><p>뉴스는 시장의 맥락을 살피는 출발점입니다. 해석과 시나리오는 사실과 구분해 기록하겠습니다.</p><a class="section-link" href="/about/">사이트 소개 보기 →</a></div><div><h3>읽기 전에</h3><ul><li>뉴스는 자동 수집한 원문 제목과 출처를 제공합니다.</li><li>시장 관점은 운영자의 개인적인 해석입니다.</li><li>지표는 분석 보조 도구이며 수익을 보장하지 않습니다.</li></ul></div></section>
+</div>
+</main>
+__FOOTER__
+
+<script>
+(function(){
+'use strict';
+var root=document.documentElement;
+try{
+  if(!root.classList.contains('reveal-enabled'))return;
+  if(!('IntersectionObserver' in window)){root.classList.remove('reveal-enabled');return;}
+  var items=[].slice.call(document.querySelectorAll('.section,.about'));
+  if(!items.length){root.classList.remove('reveal-enabled');return;}
+  var observer=new IntersectionObserver(function(entries){
+    entries.forEach(function(entry){
+      if(!entry.isIntersecting)return;
+      entry.target.classList.add('is-visible');
+      observer.unobserve(entry.target);
+    });
+  },{threshold:.08,rootMargin:'0px 0px -8% 0px'});
+  items.forEach(function(item){observer.observe(item);});
+  var query=window.matchMedia?window.matchMedia('(prefers-reduced-motion: reduce)'):null;
+  function stopReveal(){
+    if(!query||!query.matches)return;
+    observer.disconnect();
+    root.classList.remove('reveal-enabled');
+    items.forEach(function(item){item.classList.add('is-visible');});
+  }
+  if(query){
+    if(query.addEventListener)query.addEventListener('change',stopReveal);
+    else if(query.addListener)query.addListener(stopReveal);
+  }
+}catch(error){root.classList.remove('reveal-enabled');}
+})();
+</script>
+<script>
+(function(){
+'use strict';
+const list=document.getElementById('news-list'), status=document.getElementById('update-status'), retry=document.getElementById('retry'), newsNew=document.getElementById('news-new');
+if(newsNew)document.body.append(newsNew);
+let busy=false, hasNews=false, currentNews=[], pendingNews=[], loadedOnce=false;
+const fmt=new Intl.DateTimeFormat('ko-KR',{timeZone:'Asia/Bangkok',month:'numeric',day:'numeric',hour:'2-digit',minute:'2-digit',hour12:false});
+function displayStamp(value){const p=fmt.formatToParts(new Date(value)),get=k=>(p.find(x=>x.type===k)||{}).value||'';
+return get('month')+'월 '+get('day')+'일 '+get('hour')+':'+get('minute')+' ICT'}
+function cleanTitle(value){return String(value||'').replace(/(?:https?:\/\/|www\.)\S+|\b[a-z0-9.-]+\.(?:com|org|net|rs|co\.th|go\.th)\/\S+|\breut\.rs\S*/gi,'').replace(/\s+-\s+[^-]+$/,'').replace(/\s+/g,' ').trim();}
+function safeLink(value){try{const u=new URL(value);return ['http:','https:'].includes(u.protocol)?u.href:null;}catch(e){return null;}}
+function newsroomHref(article){const id=String(article&&article.article_id||'');return /^[a-f0-9]{64}$/.test(id)?'/thai/newsroom/'+id+'/?presentation=root':'';}
+async function ensureNewsroomIds(articles){if(!Array.isArray(articles)||!window.crypto||!crypto.subtle)return articles||[];await Promise.all(articles.map(async article=>{if(!article||/^[a-f0-9]{64}$/.test(String(article.article_id||'')))return;const link=String(article.link||'');if(!link)return;try{const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(link));article.article_id=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');}catch(e){}}));return articles;}
+function relevant(a){if(a.category&&a.category!=='일반')return true;return /금리|금값|금 가격|금 선물|은값|원유|유가|물가|고용|실업|관세|중앙은행|연준|증시|주식|채권|환율|달러|실적|비트코인|암호화폐|가상자산|이더리움|인플레|경기|\b(?:stocks?|equities|bonds?|yields?|gold|silver|oil|crude|inflation|payrolls|tariffs?|fed|fomc|gdp|cpi|pce|earnings|bitcoin|crypto|ethereum|etf|forex|rates?|central bank)\b/i.test(String(a.title||''));}
+function selectNews(articles){const seen=new Set();return articles.filter(a=>{if(a.region!=='글로벌'||!relevant(a))return false;const title=cleanTitle(a.title);const key=title.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');const date=Date.parse(a.published_at);if(key.length<8||!safeLink(a.link)||!Number.isFinite(date)||date>Date.now()+60000||Date.now()-date>86400000||seen.has(key))return false;seen.add(key);return true;}).sort((a,b)=>Date.parse(b.published_at)-Date.parse(a.published_at)).slice(0,8);}
+function hostOf(u){try{const h=new URL(u).hostname.toLowerCase().replace(/^www[.]/,'');return h}catch(e){return ''}}
+function srcLabel(a){if(!a.original_link)return a.source||'';return String(a.original_source||'').trim()||hostOf(a.original_link)||a.source||''}
+function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
+function render(articles){currentNews=articles.slice();list.replaceChildren();if(!articles.length){const p=document.createElement('p');p.className='empty';p.textContent='최근 24시간에 표시할 뉴스가 없습니다.';list.append(p);hasNews=false;return;}
+for(const a of articles){const row=document.createElement('div');row.className='news-row';const link=document.createElement('a');link.href=newsroomHref(a)||safeLink(a.original_link||a.link);
+const time=document.createElement('span');time.className='ntime';time.textContent=displayStamp(a.published_at);
+const topic=document.createElement('span');topic.className='ntopic';topic.textContent=a.category||'경제';
+const title=document.createElement('span');title.className='ntitle';title.innerHTML=esc(cleanTitle(a.title))+' <span class="ext" aria-hidden="true">→</span>';
+const src=document.createElement('span');src.className='ntime';src.textContent=srcLabel(a)||'';
+link.append(time,topic,title);if(src.textContent)link.append(src);row.append(link);list.append(row);}hasNews=true;}
+function storyKey(article){return String(article.link||article.original_link||article.title+'|'+article.published_at);}
+newsNew.addEventListener('click',()=>{if(!pendingNews.length)return;const fresh=new Set(pendingNews.map(storyKey));render(pendingNews.concat(currentNews.filter(article=>!fresh.has(storyKey(article)))).sort((a,b)=>Date.parse(b.published_at)-Date.parse(a.published_at)).slice(0,8));pendingNews=[];newsNew.hidden=true;const first=list.querySelector('.news-row a');if(first){first.setAttribute('tabindex','-1');first.focus({preventScroll:true});first.scrollIntoView({behavior:matchMedia('(prefers-reduced-motion: reduce)').matches?'auto':'smooth',block:'center'});}});
+async function refresh(){if(busy)return;busy=true;retry.disabled=true;list.setAttribute('aria-busy','true');const controller=new AbortController();const timeout=setTimeout(()=>controller.abort(),12000);try{const response=await fetch('/api/news?region='+encodeURIComponent('글로벌')+'&hours=24&limit=100&lang=ko',{cache:'no-cache',signal:controller.signal});if(!response.ok)throw new Error('http');const data=await response.json();if(!Array.isArray(data.articles))throw new Error('schema');const incoming=await ensureNewsroomIds(selectNews(data.articles));if(!loadedOnce){loadedOnce=true;render(incoming);}else{const visible=new Set(currentNews.map(storyKey)),queued=new Map(pendingNews.map(article=>[storyKey(article),article]));incoming.forEach(article=>{if(!visible.has(storyKey(article)))queued.set(storyKey(article),article)});if(queued.size){pendingNews=Array.from(queued.values()).sort((a,b)=>Date.parse(b.published_at)-Date.parse(a.published_at)).slice(0,8);newsNew.textContent='새 뉴스 '+pendingNews.length+'건 보기';newsNew.hidden=false;}}const updated=Date.parse(data.updated_at);if(Number.isFinite(updated)&&updated<=Date.now()+60000){const age=Date.now()-updated;status.textContent=(age>35*60000?'! 갱신 지연 · ':'✓ ')+displayStamp(updated);retry.hidden=age<=35*60000;}else{status.textContent='? 수집 시각 확인 불가';retry.hidden=false;}}
+catch(error){status.textContent=hasNews?'! 갱신 실패 · 이전 목록 표시 중':'! 뉴스 로드 실패';retry.hidden=false;if(!hasNews){list.replaceChildren();const p=document.createElement('p');p.className='empty';p.textContent='잠시 후 다시 시도해 주세요.';list.append(p);}}
+finally{clearTimeout(timeout);busy=false;retry.disabled=false;list.setAttribute('aria-busy','false');}}
+retry.addEventListener('click',refresh);refresh();setInterval(()=>{if(!document.hidden)refresh();},120000);
+})();
+</script>
+</body></html>
+'''
+
+
+def stylesheet() -> str:
+    """The whole <style> block.
+
+    The Thailand landing shows the same type and motion. Keeping its own copy would let the two
+    pages drift, and the site would start to read as two sites.
+    """
+    start = PAGE.index("<style>")
+    end = PAGE.index("</style>") + len("</style>")
+    return (PAGE[start:end]
+            .replace("__SHARED_THEME_CSS__", theme.shared_css())
+            .replace("__INDICATOR_CSS__", theme.INDICATOR_CSS))
+
+
+display_date = theme.display_date
+
+
+def render_indicator_cards() -> str:
+    cards = []
+    for indicator in INDICATORS:
+        fields = {key: escape(str(value), quote=True) for key, value in indicator.items()}
+        fields["url"] = "https://kr.tradingview.com/script/{}/".format(fields["code"])
+        cards.append(
+            '<article class="indicator"><a class="chart-open" href="{url}" target="_blank" rel="noopener noreferrer">'
+            '<img src="{image}" width="1404" height="1281" loading="lazy" decoding="async" alt="{alt}">'
+            '<span class="chart-caption">적용 예시 · 눌러서 지표 페이지로</span></a>'
+            '<h3>{title}</h3><p>{description}</p>'
+            '<span class="free">무료 공개</span><br><a class="button" href="{url}" target="_blank" rel="noopener noreferrer">'
+            '트레이딩뷰에서 보기 ↗</a></article>'.format(**fields)
+        )
+    return "".join(cards)
+
+
+def _blog_teaser_summary(markdown: str) -> str:
+    """Choose the first market-condition paragraph and flatten it for a short teaser."""
+    lines = str(markdown or "").splitlines()
+    preferred = False
+    fallback = ""
+    for raw in lines:
+        line = raw.strip()
+        if not line:
+            continue
+        if line.startswith("#"):
+            heading = line.lstrip("# ").strip()
+            if heading == "관점 전환 조건":
+                preferred = True
+            elif preferred:
+                break
+            continue
+        if not fallback:
+            fallback = line
+        if preferred:
+            text = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", line)
+            text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+            text = re.sub(r"[*_~]", "", text).replace("\x60", "")
+            return " ".join(text.split())[:180]
+    text = re.sub(r"!\[([^\]]*)\]\([^)]*\)", r"\1", fallback)
+    text = re.sub(r"\[([^\]]+)\]\([^)]*\)", r"\1", text)
+    text = re.sub(r"[*_~]", "", text).replace("\x60", "")
+    return " ".join(text.split())[:180]
+
+
+def _homepage_title(title: str) -> str:
+    """Drop only the redundant dated suffix from a homepage headline.
+
+    The full title stays on /blog/<slug>/; the homepage already prints the date
+    below the headline, so repeating it in the title only pushes the text wider.
+    """
+    value = str(title or "")
+    shortened = re.sub(r"\s*[|·]\s*\d{1,2}월\s*\d{1,2}일.*$", "", value).strip()
+    return shortened or value
+
+
+def _homepage_post_cards(posts) -> str:
+    from urllib.parse import quote
+
+    cards = []
+    for post in posts:
+        slug = str(post.get("original_slug") or "").strip()
+        if slug:
+            url = "/blog/{}/".format(quote(slug, safe="-._~"))
+        else:
+            url = str(post.get("url") or "").strip()
+            if not url.startswith("https://teemobkk.substack.com/"):
+                continue
+        cards.append({
+            "date": str(post.get("date") or ""),
+            "title": _homepage_title(str(post.get("title") or "")),
+            "url": url,
+            "summary": str(post.get("summary") or "").strip()
+            or _blog_teaser_summary(post.get("body") or ""),
+            "image": str(post.get("image") or ""),
+        })
+    return _render_post_cards(cards[:3])
+
+
+def _render_post_cards(posts) -> str:
+    cards = []
+    for post in posts:
+        fields = {key: escape(str(value or ""), quote=True) for key, value in post.items()}
+        fields["visible_date"] = escape(theme.display_date(str(post.get("date", ""))))
+        fields["image_html"] = _substack_image_html(post)
+        fields["link_attrs"] = _substack_link_attrs(post)
+        cards.append(
+            '<article class="post">{image_html}<h3><a href="{url}"{link_attrs}>{title}</a></h3>'
+            '<time datetime="{date}">{visible_date}</time>'
+            '<p>{summary}</p><a class="read" href="{url}" target="_blank" '
+            'rel="noopener noreferrer">Substack 원문 읽기 ↗</a></article>'.format(**fields)
+        )
+    return "".join(cards)
+
+
+SUBSTACK_CARD_CSS = (
+    ".substack-post-image{display:block;width:100%;aspect-ratio:16/9;"
+    "object-fit:cover;margin:0 0 14px;background:var(--surface2)}"
+)
+
+
+def _standalone_page(title: str, description: str, content: str, extra_css: str = "",
+                     active: str = "") -> str:
+    safe_title = escape(title)
+    safe_description = escape(description)
+    return (
+        '<!doctype html><html lang="ko"><head><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        '<meta name="description" content="{description}"><title>{title} | TeemoBKK</title>'
+        '<style>{shared_css}{extra_css}{page_css}</style>{head_script}</head><body>'
+        '<a class="skip" href="#main">본문으로 건너뛰기</a>{header}'
+        '<main class="page-main" id="main"><header class="page-head">'
+        '<h1 class="page-title">{title}</h1>'
+        '<p class="page-intro">{description}</p></header>{content}'
+        '<a class="page-back" href="/">← 홈으로</a></main>{footer}</body></html>'
+    ).format(
+        description=safe_description,
+        title=safe_title,
+        shared_css=theme.shared_css(),
+        extra_css=extra_css,
+        page_css=theme.SUBPAGE_CSS,
+        head_script=theme.theme_head_script(),
+        header=theme.render_header(active),
+        content=content,
+        footer=theme.render_footer(),
+    )
+
+
+def render_perspectives_page(posts=None) -> str:
+    """Render the market-perspective archive from canonical blog posts."""
+    if posts is None:
+        from pages.build.page_build import editorial_snapshot_from_blog
+
+        selected = editorial_snapshot_from_blog()[:10]
+    else:
+        selected = list(posts)[:10]
+    entries = []
+    for post in selected:
+        fields = {key: escape(str(value or ""), quote=True) for key, value in post.items()}
+        date = str(post.get("date", ""))
+        fields["visible_date"] = escape(theme.display_date(date))
+        fields["date"] = escape(date, quote=True)
+        fields["image_html"] = _substack_image_html(post)
+        fields["link_attrs"] = _substack_link_attrs(post)
+        entries.append(
+            '<article class="page-post">{image_html}<h2><a href="{url}"{link_attrs}>{title}</a></h2>'
+            '<time datetime="{date}">{visible_date}</time>'
+            '<p>{summary}</p><a class="read" href="{url}"{link_attrs}>'
+            'Substack 원문 읽기 ↗</a></article>'.format(**fields)
+        )
+    if not entries:
+        entries.append('<p class="empty">현재 표시할 관점 글이 없습니다.</p>')
+    content = '<div class="page-posts">{}</div>'.format("".join(entries))
+    return _standalone_page(
+        "시장 관점", "시장 관점은 짧은 요약으로 살펴보고, 전체 글은 블로그에서 읽을 수 있습니다.", content,
+        extra_css=SUBSTACK_CARD_CSS,
+        active="perspectives",
+    )
+
+
+def blog_markdown_to_html(body: str) -> str:
+    """Minimal Markdown → HTML for imported briefing posts (stdlib only).
+
+    Covers what the converted files use: ``#``/``##`` headings, ``**bold**``,
+    ``*italic*``, ``>`` quotes, ``-`` lists, paragraphs. Everything is
+    HTML-escaped first, so raw HTML in the source can never break the page.
+    """
+    import re
+
+    blocks = []
+    in_list = False
+    for raw_line in body.splitlines():
+        line = raw_line.strip()
+        if line.startswith("- "):
+            if not in_list:
+                blocks.append("<ul>")
+                in_list = True
+            blocks.append("<li>%s</li>" % _blog_inline(line[2:]))
+            continue
+        if in_list:
+            blocks.append("</ul>")
+            in_list = False
+        if not line:
+            continue
+        if line.startswith("### "):
+            blocks.append("<h4>%s</h4>" % _blog_inline(line[4:]))
+        elif line.startswith("## "):
+            blocks.append("<h3>%s</h3>" % _blog_inline(line[3:]))
+        elif line.startswith("# "):
+            blocks.append("<h3>%s</h3>" % _blog_inline(line[2:]))
+        elif line.startswith("> "):
+            blocks.append("<blockquote><p>%s</p></blockquote>" % _blog_inline(line[2:]))
+        else:
+            blocks.append("<p>%s</p>" % _blog_inline(line))
+    if in_list:
+        blocks.append("</ul>")
+    return "\n".join(blocks)
+
+
+def _blog_inline(text: str) -> str:
+    import re
+
+    safe = escape(text)
+    safe = re.sub(r"\*\*(.+?)\*\*", r"<strong>\1</strong>", safe)
+    safe = re.sub(r"\*(.+?)\*", r"<em>\1</em>", safe)
+    safe = re.sub(r"`(.+?)`", r"<code>\1</code>", safe)
+    return safe
+
+
+def _render_blog_list(posts) -> str:
+    """Render /blog/ list from imported posts (frontmatter date order)."""
+    entries = []
+    for post in sorted(posts, key=lambda p: str(p.get("date", "")), reverse=True):
+        slug = escape(str(post.get("original_slug", "")), quote=True)
+        title = escape(str(post.get("title", "")))
+        date = escape(str(post.get("date", "")), quote=True)
+        visible = escape(theme.display_date(str(post.get("date", ""))))
+        entries.append(
+            '<article class="page-post"><h2><a href="/blog/{slug}/">{title}</a></h2>'
+            '<time datetime="{date}">{visible}</time></article>'.format(
+                date=date, visible=visible, slug=slug, title=title))
+    if not entries:
+        entries.append('<p class="empty">현재 표시할 블로그 글이 없습니다.</p>')
+    return _standalone_page(
+        "블로그", "공개된 관점 브리핑 글을 모았습니다.",
+        '<div class="page-posts">{}</div>'.format("".join(entries)),
+        active="blog",
+    )
+
+
+def _render_blog_post(post, body_html: str) -> str:
+    """Render one /blog/<slug>/ page. Title/date come from frontmatter."""
+    title = str(post.get("title", ""))
+    date = str(post.get("date", ""))
+    content = (
+        '<p class="post-meta"><time datetime="{date}">{visible}</time>'
+        ' · 관점 브리핑</p>'
+        '<div class="post-body">{body}</div>'
+        '<a class="page-back" href="/blog/">← 목록으로</a>'.format(
+            date=escape(date, quote=True),
+            visible=escape(theme.display_date(date)),
+            body=body_html,
+        )
+    )
+    return _standalone_page(title, title, content, active="blog")
+
+
+def _with_canonical(page: str, url: str) -> str:
+    tag = '<link rel="canonical" href="{}">'.format(escape(url, quote=True))
+    return page.replace("</head>", tag + "</head>", 1)
+
+
+def render_blog_list(posts) -> str:
+    """Render the blog index with its stable apex-domain canonical URL."""
+    return _with_canonical(
+        _render_blog_list(posts),
+        "https://teemobkk.io/blog/",
+    )
+
+
+def render_trading_blog_list(posts) -> str:
+    """Render /blog/ from the Substack '트레이딩' section archive."""
+    entries = []
+    for post in sorted(posts, key=lambda item: str(item.get("date", "")), reverse=True):
+        url = str(post.get("url") or "")
+        if not url.startswith("https://teemobkk.substack.com/"):
+            continue
+        title = escape(str(post.get("title") or ""))
+        date = escape(str(post.get("date") or ""), quote=True)
+        visible = escape(theme.display_date(str(post.get("date") or "")))
+        summary = escape(str(post.get("summary") or ""))
+        image_html = _substack_image_html(post)
+        entries.append(
+            '<article class="page-post">{image_html}<h2><a href="{url}" target="_blank" '
+            'rel="noopener noreferrer">{title} ↗</a></h2><time datetime="{date}">'
+            '{visible}</time>{summary_html}</article>'.format(
+                image_html=image_html, url=escape(url, quote=True), title=title, date=date, visible=visible,
+                summary_html='<p>{}</p>'.format(summary) if summary else ""))
+    if not entries:
+        entries.append('<p class="empty">현재 표시할 트레이딩 글이 없습니다.</p>')
+    return _with_canonical(
+        _standalone_page(
+            "블로그", "Substack 트레이딩 섹션의 최신 글을 모았습니다.",
+            '<div class="page-posts">{}</div><a class="section-link" '
+            'href="https://teemobkk.substack.com/s/5d2" target="_blank" '
+            'rel="noopener noreferrer">Substack 트레이딩 전체 보기 ↗</a>'.format("".join(entries)),
+            extra_css=SUBSTACK_CARD_CSS,
+            active="blog",
+        ),
+        "https://teemobkk.io/blog/",
+    )
+
+
+def render_blog_post(post, body_html: str) -> str:
+    """Render a post with a host-independent canonical URL."""
+    from urllib.parse import quote
+
+    slug = quote(str(post.get("original_slug", "")), safe="-._~")
+    return _with_canonical(
+        _render_blog_post(post, body_html),
+        "https://teemobkk.io/blog/{}/".format(slug),
+    )
+
+
+def render_indicators_page() -> str:
+    """Render the complete public TradingView indicator catalogue."""
+    content = (
+        '<div class="indicators">{}</div>'
+        '<a class="page-back" href="{}" target="_blank" rel="noopener noreferrer me">'
+        '트레이딩뷰 프로필에서 전체 지표 보기 ↗</a>'
+    ).format(render_indicator_cards(), escape(INDICATOR_PROFILE_URL, quote=True))
+    return _standalone_page(
+        "트레이딩뷰 지표",
+        "차트 구조와 파동을 살펴보는 공개 지표입니다. 분석 보조 도구로 활용하세요.",
+        content, extra_css=theme.INDICATOR_CSS, active="indicators",
+    )
+
+
+def render_landing(posts=None) -> str:
+    selected = [] if posts is None else list(posts)
+    if not selected:
+        from pages.build.page_build import read_blog_posts
+
+        selected = read_blog_posts()
+    cards = _homepage_post_cards(selected[:3])
+    return (PAGE.replace('__POSTS__', cards)
+            .replace('__SHARED_THEME_CSS__', theme.shared_css())
+            .replace('__INDICATOR_CSS__', theme.INDICATOR_CSS)
+            .replace('__INDICATORS__', render_indicator_cards())
+            .replace('__THEME_HEAD__', theme.theme_head_script())
+            .replace('__HEADER__', theme.render_header("home"))
+            .replace('__FOOTER__', theme.render_footer()))
