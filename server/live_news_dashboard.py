@@ -547,6 +547,13 @@ def fetch_google_news(source: str, query: str, region: str = "글로벌", requir
         fetched = [article for article in fetched if any(term in f"{article['title']} {article['summary']}" for term in require_terms)]
     if region == "태국":
         fetched = [article for article in fetched if not any(block in article["title"].lower() for block in THAI_BLOCK_TERMS)]
+        # Definite non-resident noise (encyclopaedia/history sites, foreign-navy
+        # vessel publicity, other-country ceremonial-friendship promos). Thai-only:
+        # the global feed path above is untouched.
+        fetched = [article for article in fetched if not taxonomy.is_thai_noise_article(
+            article.get("title", ""), article.get("summary", ""),
+            f"{article.get('source', '')} {article.get('original_source', '')}",
+            article.get("link", ""))]
     return fetched
 
 

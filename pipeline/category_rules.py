@@ -44,6 +44,9 @@ Order is the priority, and a term belongs to the narrowest axis that owns it:
 BOUNDARY_TERMS = {
     "war", "ban", "sec", "repo", "bill", "gold", "rain", "fire", "travel",
     "dust", "ppi", "qe", "defi", "hospital", "eth", "ether",
+    # Short Thai-section acronyms: as substrings these fire inside unrelated words
+    # (eta in "details", set in "assets", tat in "status", flu in "influence").
+    "eta", "dtv", "ltr", "tm30", "tdac", "boi", "set", "ais", "tat", "flu", "bot",
 }
 
 GLOBAL_RULES: list[tuple[str, list[str]]] = [
@@ -74,14 +77,22 @@ GLOBAL_RULES: list[tuple[str, list[str]]] = [
 ]
 
 # Ordered by how directly it touches a resident's life.
+# Terms are lower-case: callers match against lowered text (see classify_article).
 THAI_RULES: list[tuple[str, list[str]]] = [
-    ("비자·이민", ["visa", "immigration", "work permit", "residence permit", "permanent residence", "residence visa", "extension of stay", "90-day", "overstay", "visa run", "land border", "entry requirement", "비자", "이민", "체류", "워크퍼밋", "วีซ่า", "ตรวจคนเข้าเมือง", "ต่ออายุ"]),
-    ("사고·재난", ["flood", "fire", "wildfire", "crash", "collision", "accident", "explosion", "earthquake", "storm", "drown", "collapse", "killed", "injured", "outbreak", "홍수", "화재", "사고", "폭발", "지진", "태풍", "붕", "사망", "부상", "น้ำท่วม", "ไฟไหม้", "อุบัติเหตุ", "แผ่นดินไหว", "พายุ", "ระเบิด"]),
-    ("태국 생활", ["bts", "mrt", "skytrain", "subway", "tollway", "expressway", "traffic", "water outage", "power outage", "blackout", "electricity", "water supply", "dust", "pm2.5", "air quality", "weather", "rain", "heat", "교통", "단수", "정전", "지하철", "미세먼지", "날씨", "폭우", "고속도로", "น้ำไม่ไหล", "ไฟฟ้าดับ", "ฝุ่น", "จราจร", "อากาศ"]),
-    ("태국 경제", ["baht", "thai economy", "gdp", "inflation", "set index", "bank of thailand", "bot ", "investment", "tax", "export", "tourism revenue", "minimum wage", "경제", "밧", "물가", "투자", "세금", "관세", "최저임금", "수출", "เศรษฐกิจ", "บาท", "ภาษี", "ลงทุน", "เงินเฟ้อ", "ค่าแรง"]),
-    ("태국 정치·사회", ["government", "prime minister", "parliament", "senate", "election", "protest", "constitution", "court", "police", "corruption", "party", "cabinet", "정치", "정부", "총리", "의회", "선거", "시위", "경찰", "부패", "탄핵", "รัฐบาล", "นายกรัฐมนตรี", "สภา", "เลือกตั้ง", "ตำรวจ", "ทุจริต"]),
-    ("태국 관광", ["tourist", "tourism", "hotel", "resort", "travel", "flight", "airport", "songkran", "full moon", "관광", "여행", "호텔", "공항", "항공", "축제", "ท่องเที่ยว", "นักท่องเที่ยว", "โรงแรม", "สนามบิน"]),
-    ("태국 보건", ["hospital", "health", "dengue", "influenza", "vaccine", "disease", "clinic", "insurance", "medical", "보건", "병원", "의료", "질병", "독감", "백신", "보험", "โรงพยาบาล", "สุขภาพ", "ไข้เลือดออก", "วัคซีน", "ประกัน"]),
+    ("비자·이민", ["visa", "immigration", "work permit", "residence permit", "permanent residence", "residence visa", "extension of stay", "90-day", "overstay", "visa run", "land border", "entry requirement", "비자", "이민", "체류", "워크퍼밋", "วีซ่า", "ตรวจคนเข้าเมือง", "ต่ออายุ",
+                   "dtv", "ltr", "tm30", "90일 신고", "비자런", "이민국", "추방", "오버스테이", "무비자", "eta", "tdac", "ตม.", "ใบอนุญาตทำงาน"]),
+    ("사고·재난", ["flood", "fire", "wildfire", "crash", "collision", "accident", "explosion", "earthquake", "storm", "drown", "collapse", "killed", "injured", "outbreak", "홍수", "화재", "사고", "폭발", "지진", "태풍", "붕", "사망", "부상", "น้ำท่วม", "ไฟไหม้", "อุบัติเหตุ", "แผ่นดินไหว", "พายุ", "ระเบิด",
+                   "교통사고", "산사태", "추락", "총격", "범죄", "사기", "보이스피싱", "마약 단속", "치안", "경보", "scam", "police arrest", "ตำรวจจับ"]),
+    ("태국 생활", ["bts", "mrt", "skytrain", "subway", "tollway", "expressway", "traffic", "water outage", "power outage", "blackout", "electricity", "water supply", "dust", "pm2.5", "air quality", "weather", "rain", "heat", "교통", "단수", "정전", "지하철", "미세먼지", "날씨", "폭우", "고속도로", "น้ำไม่ไหล", "ไฟฟ้าดับ", "ฝุ่น", "จราจร", "อากาศ",
+                   "스카이트레인", "공항철도", "폭염", "전기요금", "수도요금", "통신", "ais", "true", "dtac", "은행", "프롬프트페이", "promptpay", "임대", "콘도", "병원", "학교", "국제학교", "운전면허", "소비세", "최저임금", "electricity tariff", "condo", "rent", "ค่าไฟ", "ฝุ่น pm2.5", "รถไฟฟ้า"]),
+    ("태국 경제", ["baht", "thai economy", "gdp", "inflation", "set index", "bank of thailand", "bot ", "investment", "tax", "export", "tourism revenue", "minimum wage", "경제", "밧", "물가", "투자", "세금", "관세", "최저임금", "수출", "เศรษฐกิจ", "บาท", "ภาษี", "ลงทุน", "เงินเฟ้อ", "ค่าแรง",
+                   "바트", "환율", "bot", "중앙은행", "금리", "인플레이션", "부동산", "증시", "set", "boi", "투자청", "고용", "고령화", "세수", "เงินบาท", "ธปท."]),
+    ("태국 정치·사회", ["government", "prime minister", "parliament", "senate", "election", "protest", "constitution", "court", "police", "corruption", "party", "cabinet", "정치", "정부", "총리", "의회", "선거", "시위", "경찰", "부패", "탄핵", "รัฐบาล", "นายกรัฐมนตรี", "สภา", "เลือกตั้ง", "ตำรวจ", "ทุจริต",
+                   "내각", "국회", "법원", "국경", "법안", "รัฐสภา"]),
+    ("태국 관광", ["tourist", "tourism", "hotel", "resort", "travel", "flight", "airport", "songkran", "full moon", "관광", "여행", "호텔", "공항", "항공", "축제", "ท่องเที่ยว", "นักท่องเที่ยว", "โรงแรม", "สนามบิน",
+                   "수완나품", "돈므앙", "노선", "푸켓", "치앙마이", "파타야", "크라비", "코사무이", "송크란", "러이끄라통", "입국세", "리조트", "관광객", "suvarnabhumi", "don mueang", "tat", "สุวรรณภูมิ"]),
+    ("태국 보건", ["hospital", "health", "dengue", "influenza", "vaccine", "disease", "clinic", "insurance", "medical", "보건", "병원", "의료", "질병", "독감", "백신", "보험", "โรงพยาบาล", "สุขภาพ", "ไข้เลือดออก", "วัคซีน", "ประกัน",
+                   "뎅기열", "코로나", "식중독", "보건부", "공중보건", "flu", "ministry of public health", "สาธารณสุข"]),
 ]
 
 # A generic visa or immigration story belongs in the Thai section only when the text also names
@@ -91,6 +102,9 @@ THAI_CONTEXT_REQUIRED: dict[str, tuple[str, ...]] = {
         "thailand", "thai", "bangkok", "phuket", "chiang mai", "pattaya", "samui",
         "태국", "방콕", "푸껫", "푸켓", "치앙마이", "파타야", "사무이", "코사무이",
         "ประเทศไทย", "ไทย", "กรุงเทพ", "ภูเก็ต", "เชียงใหม่", "พัทยา", "สมุย",
+        # Inherently Thai instruments/abbreviations: the term itself is the context,
+        # so a plain "DTV 비자 안내" headline is not dropped for lacking the word 태국.
+        "dtv", "tm30", "tdac", "ltr", "90일 신고", "ตม.",
     ),
 }
 
@@ -166,6 +180,109 @@ def match_all(text: str, rules: list[tuple[str, list[str]]]) -> list[str]:
 
 def rules_for(region: str, thai_region: str) -> list[tuple[str, list[str]]]:
     return THAI_RULES if region == thai_region else GLOBAL_RULES
+
+
+def classify_categories(title=None, summary: str = "", *, region=None, thai_region: str = "태국",
+                        text: str | None = None) -> list[str]:
+    """All matching categories for one article, in Thai-table priority order (or [GENERIC])."""
+    if isinstance(title, dict):
+        body = text if text is not None else " ".join(
+            str(title.get(key) or "") for key in ("title", "summary", "source"))
+    else:
+        body = text if text is not None else f"{title or ''} {summary or ''}"
+    rules = rules_for(region, thai_region) if region is not None else THAI_RULES
+    return match_all(str(body).lower(), rules) or [GENERIC_CATEGORY]
+
+
+def classify_article(title=None, summary: str = "", source: str = "", link: str = "",
+                     *, region=None, thai_region: str = "태국", text: str | None = None) -> str:
+    """First matching category for a Thai article, or GENERIC_CATEGORY.
+
+    Pure helper wrapping the same match_all/rules_for path the dashboard uses, so
+    collectors and the Thai filter cannot drift apart. `source`/`link` are accepted
+    for symmetry with is_thai_noise_article; classification itself uses title+summary.
+    """
+    if isinstance(title, dict):
+        return classify_categories(title, region=region, thai_region=thai_region, text=text)[0]
+    return classify_categories(title, summary, region=region, thai_region=thai_region, text=text)[0]
+
+
+# --- Thai non-resident noise -------------------------------------------------
+# Deliberately narrow, combination-based rules (a source/domain match plus the
+# offending content, or two content markers together). A current-news article
+# that merely mentions Britannica/Wikipedia/Vietnam in passing must stay False.
+
+_ENCYCLOPEDIA_MARKERS = (
+    "britannica", "브리태니커", "wikipedia.org", "wikimedia.org", "위키백과", "history.com",
+)
+_ENCYCLOPEDIA_SUFFIX_NAMES = ("britannica", "브리태니커", "wikipedia", "위키백과", "history.com")
+
+_FOREIGN_NAVY_MARKERS = (
+    "royal navy of oman", "royal oman navy", "oman navy",
+    "오만 왕립 해군", "오만 왕립해군", "오만 해군",
+)
+_VESSEL_MARKERS = (
+    "lcm", "landing craft", "vessel", "warship", "선박 명명", "함정 명명", "군함 명명", "선박을 명명",
+)
+_VESSEL_NAMING_MARKERS = ("naming", "named", "명명")
+
+_VIETNAM_PROMO_MARKERS = (
+    "vietnamplus", "vietnam+", "vietnam.vn", "vietnamnet", "baoquocte",
+)
+_CEREMONIAL_FRIENDSHIP_MARKERS = (
+    "문화유산 우정", "문화 유산", "문화유산", "우정 엮다", "우정", "의전성 친선", "친선",
+    "cultural heritage", "friendship", "ceremonial",
+)
+
+
+def _mentions_publisher_suffix(title_lower: str, names: tuple[str, ...]) -> bool:
+    return any(sep + name in title_lower
+               for name in names for sep in ("- ", "| ", "– ", "— ", ": "))
+
+
+def is_thai_noise_article(title=None, summary: str = "", source: str = "", link: str = "") -> bool:
+    """True only for definite non-resident noise in the Thai feed.
+
+    Blocks exactly three shapes: encyclopaedia/history-education publishers
+    (Britannica/Wikipedia/History.com by source, domain, or title suffix),
+    foreign-navy vessel naming/delivery publicity unrelated to Thai residents
+    (e.g. LCM vessels for the Royal Navy of Oman), and foreign state-promotional
+    ceremonial-friendship items (e.g. VietnamPlus cultural-heritage pieces).
+    Everything else is False, so Thai news is never dropped on a passing mention.
+    """
+    if isinstance(title, dict):
+        summary = str(title.get("summary") or summary)
+        source = str(title.get("original_source") or title.get("source") or source)
+        link = str(title.get("link") or link)
+        title = title.get("title") or ""
+    title_text = str(title or "").lower()
+    body_text = f"{title_text} {summary or ''}".lower()
+    publisher_text = f"{source or ''} {link or ''}".lower()
+
+    # 1. Encyclopaedia / history-education publisher.
+    if any(marker in publisher_text for marker in _ENCYCLOPEDIA_MARKERS):
+        return True
+    if _mentions_publisher_suffix(title_text, _ENCYCLOPEDIA_SUFFIX_NAMES):
+        return True
+
+    # 2. Foreign navy / defence-export vessel publicity (Thai Navy news is exempt:
+    # only the named foreign navies and LCM-style naming combinations qualify).
+    has_foreign_navy = any(marker in body_text for marker in _FOREIGN_NAVY_MARKERS)
+    has_vessel = any(marker in body_text for marker in _VESSEL_MARKERS)
+    if has_foreign_navy and has_vessel:
+        return True
+    if ("lcm" in body_text and ("vessel" in body_text or "landing craft" in body_text)
+            and any(marker in body_text for marker in _VESSEL_NAMING_MARKERS)):
+        return True
+
+    # 3. Other-country promotional outlet + ceremonial-friendship content.
+    is_vietnam_promo = (
+        any(marker in publisher_text for marker in _VIETNAM_PROMO_MARKERS)
+        or _mentions_publisher_suffix(title_text, ("vietnam+", "vietnamplus", "vietnam.vn"))
+    )
+    if is_vietnam_promo and any(marker in body_text for marker in _CEREMONIAL_FRIENDSHIP_MARKERS):
+        return True
+    return False
 
 
 def valid_names() -> set[str]:
