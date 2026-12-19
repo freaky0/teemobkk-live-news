@@ -762,23 +762,25 @@
 
 @media (max-width: 600px) {
   .home-hero {
-    min-height: 22rem;
+    min-height: 24rem;
     align-items: flex-end;
+    background: var(--color-hero-overlay-mobile-start);
   }
 
   .home-hero img {
     width: 100%;
-    height: 230px;
+    height: 220px;
     object-fit: cover;
-    object-position: right 18%;
+    object-position: right 14%;
   }
 
   .home-hero:after {
     background: linear-gradient(
       180deg,
-      transparent 0%,
-      rgba(237, 249, 255, 0.18) 38%,
-      var(--color-hero-overlay-mobile-start) 64%,
+      transparent 0px,
+      transparent 118px,
+      rgba(237, 249, 255, 0.78) 170px,
+      var(--color-hero-overlay-mobile-start) 202px,
       var(--color-hero-overlay-mobile-start) 100%
     );
   }
@@ -788,12 +790,19 @@
   }
 
   html[data-theme="dark"] .home-hero:after {
-    background: linear-gradient(180deg, transparent 0%, rgba(16, 27, 39, 0.2) 38%, #101b27 64%, #101b27 100%);
+    background: linear-gradient(
+      180deg,
+      transparent 0px,
+      transparent 118px,
+      rgba(16, 27, 39, 0.80) 170px,
+      #101b27 202px,
+      #101b27 100%
+    );
   }
 
   .home-hero-copy {
     max-width: 100%;
-    padding: 165px 1.25rem 1.25rem;
+    padding: 196px 1.25rem 1.35rem;
   }
 
   .home-start {

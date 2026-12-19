@@ -83,5 +83,5 @@ html[data-theme="dark"] .skip{background:var(--color-bg-surface);color:var(--col
 html[data-theme="dark"] .btn.gold{color:#14304d}
 html[data-theme="dark"] .bottom a[aria-current=page],html[data-theme="dark"] .bottom .nav-write,html[data-theme="dark"] .news-live-tag,html[data-theme="dark"] .news-continuation-ellipsis,html[data-theme="dark"] .news-back-to-top{color:var(--color-action-accent)}
 html[data-theme="dark"] .news-back-to-top:hover{color:var(--color-text-on-primary)}
-@media(max-width:600px){.theme-toggle{width:42px;height:42px}html[data-theme="dark"] .hero{background:#101b27}html[data-theme="dark"] .hero:after{background:linear-gradient(180deg,transparent 0%,rgba(16,27,39,0.2) 38%,#101b27 64%,#101b27 100%)}}
+@media(max-width:600px){.theme-toggle{width:42px;height:42px}html[data-theme="dark"] .hero{background:#101b27}html[data-theme="dark"] .hero:after{background:linear-gradient(180deg,transparent 0px,transparent 118px,rgba(16,27,39,0.80) 170px,#101b27 202px,#101b27 100%)}}
 @media(prefers-reduced-motion:no-preference){.theme-toggle{transition:background-color .12s ease,color .12s ease}}

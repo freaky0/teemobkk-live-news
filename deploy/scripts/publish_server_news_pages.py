@@ -25,6 +25,15 @@ SITE_PAGES = (
     ("sitemap.xml", "sitemap.xml"),
 )
 
+STATIC_SITE_PAGES = (
+    "pages/static/about/index.html",
+    "pages/static/tradingtalk/index.html",
+    "pages/static/lab/index.html",
+    "pages/static/privacy.html",
+    "pages/static/privacy_en.html",
+    "pages/static/404.html",
+)
+
 
 def _atomic_publish_file(source: Path, target: Path) -> int:
     target.parent.mkdir(parents=True, exist_ok=True)
@@ -81,6 +90,11 @@ def publish(code_root: Path, db_path: Path, static_root: Path,
                     if src.is_file():
                         size = _atomic_publish_file(src, site_root / dst_rel)
                         published.append((dst_rel, size))
+                for rel in STATIC_SITE_PAGES:
+                    src = code_root / rel
+                    if src.is_file():
+                        size = _atomic_publish_file(src, site_root / rel)
+                        published.append((rel, size))
     finally:
         page_build.ROOT, page_build.DOCS = original_root, original_docs
 

@@ -2407,15 +2407,23 @@ class Handler(BaseHTTPRequestHandler):
                 static = (blog_path, "text/html; charset=utf-8")
         if static:
             filename, content_type = static
-            target = ROOT / filename
+            if filename.startswith(("pages/static/", "pages/assets/")):
+                target = _REPO_ROOT / filename
+                if not target.exists():
+                    target = ROOT / filename
+            else:
+                target = ROOT / filename
+                if not target.exists():
+                    target = _REPO_ROOT / filename
             if target.exists():
                 data = target.read_bytes()
-                if content_type.startswith("text/html"):
+                is_html = content_type.startswith("text/html")
+                if is_html:
                     from pages.build import theme
                     data = theme.with_donation(data.decode("utf-8")).encode("utf-8")
                 self.send_response(200)
                 self.send_header("Content-Type", content_type)
-                self.send_header("Cache-Control", "public, max-age=86400")
+                self.send_header("Cache-Control", "no-cache" if is_html else "public, max-age=86400")
                 self.send_header("Content-Length", str(len(data)))
                 self.end_headers()
                 self.wfile.write(data)
@@ -2437,7 +2445,10 @@ class Handler(BaseHTTPRequestHandler):
         if request_path.startswith('/api/'):
             self.send_error(404)
             return
-        body = (ROOT / 'pages' / 'static' / '404.html').read_bytes()
+        not_found = _REPO_ROOT / 'pages' / 'static' / '404.html'
+        if not not_found.exists():
+            not_found = ROOT / 'pages' / 'static' / '404.html'
+        body = not_found.read_bytes()
         self.send_response(404)
         self.send_header('Content-Type', 'text/html; charset=utf-8')
         self.send_header('Cache-Control', 'no-store')
