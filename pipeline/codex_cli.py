@@ -41,6 +41,29 @@ GROQ_TIMEOUT_SECONDS = 90
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 OPENROUTER_TIMEOUT_SECONDS = 90
 
+# Low-cost official OpenAI fallback (opt-in per key, re-read on each call like the
+# providers above). OPENAI_TRANSLATE_API_KEY wins over the generic OPENAI_API_KEY so
+# translation credentials never clash with other jobs sharing the process env.
+OPENAI_TRANSLATE_DEFAULT_URL = "https://api.openai.com/v1/chat/completions"
+OPENAI_TRANSLATE_URL = OPENAI_TRANSLATE_DEFAULT_URL
+OPENAI_TRANSLATE_DEFAULT_MODEL = "gpt-5-nano"
+OPENAI_TRANSLATE_TIMEOUT_SECONDS = 90
+
+# Per-provider 429 cooldown defaults: a daily-quota (RPD) hit parks only that
+# provider for an hour, a per-minute (RPM) hit parks it briefly. The env helpers
+# below re-read overrides on each failure so operators can tune them live.
+PROVIDER_RPD_COOLDOWN_SECONDS = 3600
+PROVIDER_RPM_COOLDOWN_SECONDS = 65
+RATE_LIMIT_RPD_COOLDOWN_SECONDS = PROVIDER_RPD_COOLDOWN_SECONDS
+RATE_LIMIT_RPM_COOLDOWN_SECONDS = PROVIDER_RPM_COOLDOWN_SECONDS
+
+# API fallback order by provider id. TRANSLATION_PROVIDER_ORDER (comma separated)
+# reorders this list; unlisted configured providers keep their default place after
+# the listed ones. openai_translate leads the default because when its key is set
+# it is the cheapest reliable stand-in for a failing Codex CLI.
+DEFAULT_PROVIDER_ORDER = ("openai_translate", "deepseek", "longcat", "gemini", "groq", "openrouter")
+PROVIDER_ORDER_DEFAULT = DEFAULT_PROVIDER_ORDER
+
 # Circuit breaker and CLI cooldown. Measured on the live VPS: the Codex CLI failed on
 # essentially every call (tens of thousands of spawns and log lines in 48h) and provider
 # 429 storms were re-walked every collection cycle. The breaker fails fast while providers
@@ -57,6 +80,9 @@ _consecutive_failures = 0
 _breaker_open_until = 0.0
 _cli_consecutive_failures = 0
 _cli_skip_until = 0.0
+# provider key (see _provider_key) -> monotonic expiry; the display name is stored
+# alongside the key so either spelling can be looked up.
+_provider_cooldowns: dict[str, float] = {}
 
 
 def _breaker_state() -> tuple[bool, int, bool, int]:
@@ -100,6 +126,154 @@ def _record_failure() -> None:
                 BREAKER_OPEN_SECONDS, _consecutive_failures)
 
 
+def _int_env_setting(names: tuple[str, ...], default: int) -> int:
+    for name in names:
+        raw = os.environ.get(name, "").strip()
+        if raw:
+            try:
+                return max(0, int(raw))
+            except ValueError:
+                return default
+    return default
+
+
+def daily_cooldown_seconds() -> int:
+    """Long park for a daily-quota (RPD) 429; env-tunable, default 3600s."""
+    return _int_env_setting((
+        "TRANSLATION_PROVIDER_RPD_COOLDOWN_SECONDS",
+        "TRANSLATION_PROVIDER_DAILY_COOLDOWN_SECONDS",
+        "TRANSLATION_RPD_COOLDOWN_SECONDS",
+        "PROVIDER_RPD_COOLDOWN_SECONDS",
+        "RPD_COOLDOWN_SECONDS",
+    ), PROVIDER_RPD_COOLDOWN_SECONDS)
+
+
+def rpm_cooldown_seconds() -> int:
+    """Short park for a per-minute (RPM) 429; env-tunable, default 65s."""
+    return _int_env_setting((
+        "TRANSLATION_PROVIDER_RPM_COOLDOWN_SECONDS",
+        "TRANSLATION_RPM_COOLDOWN_SECONDS",
+        "PROVIDER_RPM_COOLDOWN_SECONDS",
+        "RPM_COOLDOWN_SECONDS",
+    ), PROVIDER_RPM_COOLDOWN_SECONDS)
+
+
+_DAILY_QUOTA_MARKERS = (
+    "requests per day", "request per day", "per day basis", "per-day",
+    "free_tier_requests", "free tier requests", "daily quota", "daily limit",
+    "quota exceeded", "quota_exceeded", "resource_exhausted", "per day",
+)
+
+
+def _classify_rate_limit_error(message: Any) -> str | None:
+    """Classify a provider error as ``daily`` (RPD), ``rpm``, or not rate-limited.
+
+    Daily markers win first: Gemini reports its free-tier ceiling as
+    "Quota exceeded ... limit: 500/day" and Groq as a per-day request budget,
+    while an RPM hit says "per minute"/RPM. A bare "429"/"rate limit" with no
+    daily marker is treated as the short RPM park.
+    """
+    text = str(message or "")
+    lowered = text.casefold()
+    if (any(marker in lowered for marker in _DAILY_QUOTA_MARKERS)
+            or re.search(r"\brpd\b", lowered)
+            or re.search(r"\d\s*/\s*day\b", lowered)):
+        return "daily"
+    if ("429" in text or "per minute" in lowered or "rate limit" in lowered
+            or "rate_limit" in lowered or "too many requests" in lowered
+            or re.search(r"\brpm\b", lowered)):
+        return "rpm"
+    return None
+
+
+# Aliases for callers/tests that reach for the 429-specific name.
+_classify_429 = _classify_rate_limit_error
+_rate_limit_kind = _classify_rate_limit_error
+
+
+def _is_daily_quota_error(message: Any) -> bool:
+    return _classify_rate_limit_error(message) == "daily"
+
+
+def _is_rpm_rate_limit_error(message: Any) -> bool:
+    return _classify_rate_limit_error(message) == "rpm"
+
+
+_PROVIDER_KEY_ALIASES = {
+    "openai": "openai_translate",
+    "openai_nano": "openai_translate",
+    "nano": "openai_translate",
+    "openaitranslate": "openai_translate",
+    "openai_translate": "openai_translate",
+}
+
+
+def _provider_key(provider: str) -> str:
+    key = re.sub(r"[^a-z0-9]+", "_", str(provider or "").strip().lower()).strip("_")
+    return _PROVIDER_KEY_ALIASES.get(key, key)
+
+
+def _record_provider_cooldown(provider: str, message_or_kind: Any,
+                              seconds: int | None = None) -> str:
+    """Park one provider after a 429; returns the kind ("daily"/"rpm") applied."""
+    kind = str(message_or_kind or "")
+    if kind not in ("daily", "rpm"):
+        kind = _classify_rate_limit_error(message_or_kind) or "rpm"
+    if seconds is None:
+        seconds = daily_cooldown_seconds() if kind == "daily" else rpm_cooldown_seconds()
+    expiry = time.monotonic() + max(0, int(seconds))
+    with _breaker_lock:
+        _provider_cooldowns[_provider_key(provider)] = expiry
+        _provider_cooldowns[str(provider)] = expiry
+    logging.warning(
+        "%s provider parked for %d seconds after %s rate-limit hit",
+        provider, int(seconds), kind)
+    return kind
+
+
+def _provider_cooldown_until(provider: str) -> float:
+    now = time.monotonic()
+    with _breaker_lock:
+        expiry = max(_provider_cooldowns.get(_provider_key(provider), 0.0),
+                     _provider_cooldowns.get(str(provider), 0.0))
+        if expiry and expiry <= now:
+            _provider_cooldowns.pop(_provider_key(provider), None)
+            _provider_cooldowns.pop(str(provider), None)
+            return 0.0
+        return expiry
+
+
+def _provider_in_cooldown(provider: str) -> bool:
+    return _provider_cooldown_until(provider) > time.monotonic()
+
+
+def _provider_cooldown_remaining(provider: str) -> int:
+    return max(0, int(_provider_cooldown_until(provider) - time.monotonic()))
+
+
+def _clear_provider_cooldown(provider: str) -> None:
+    with _breaker_lock:
+        _provider_cooldowns.pop(_provider_key(provider), None)
+        _provider_cooldowns.pop(str(provider), None)
+
+
+def _reset_provider_cooldowns() -> None:
+    with _breaker_lock:
+        _provider_cooldowns.clear()
+
+
+def _reset_translation_state() -> None:
+    """Clear breaker, CLI cooldown, and provider cooldowns (tests / operators)."""
+    global _consecutive_failures, _breaker_open_until
+    global _cli_consecutive_failures, _cli_skip_until
+    with _breaker_lock:
+        _consecutive_failures = 0
+        _breaker_open_until = 0.0
+        _cli_consecutive_failures = 0
+        _cli_skip_until = 0.0
+        _provider_cooldowns.clear()
+
+
 def _redact(value: str, key: str = "") -> str:
     value = str(value or "")
     if key:
@@ -118,12 +292,18 @@ def _complete_with_chat_completions(url: str, *, api_key: str, key_env: str, mod
                                     provider: str) -> str:
     if not api_key:
         raise RuntimeError(f"{key_env} is not configured")
-    body = json.dumps({
+    payload_body: dict[str, Any] = {
         "model": model,
         "messages": messages,
-        "temperature": 0,
         "stream": False,
-    }, ensure_ascii=False).encode("utf-8")
+    }
+    # Reasoning models (gpt-5 nano, o-series) reject temperature and the legacy
+    # max_tokens knob outright; omit temperature there and never send max_tokens.
+    # Classic chat models (gpt-4.1-nano, gpt-4o-mini, and the other fallbacks
+    # sharing this helper) keep the deterministic temperature=0.
+    if not model.strip().casefold().startswith(("gpt-5", "o1", "o3", "o4")):
+        payload_body["temperature"] = 0
+    body = json.dumps(payload_body, ensure_ascii=False).encode("utf-8")
     request = Request(
         url,
         data=body,
@@ -231,6 +411,30 @@ def _complete_with_openrouter(messages: list[dict[str, str]]) -> str:
     )
 
 
+def _openai_translate_api_key() -> str:
+    """Translation-scoped OpenAI key first, generic OPENAI_API_KEY only as backup."""
+    return _env_setting("OPENAI_TRANSLATE_API_KEY") or _env_setting("OPENAI_API_KEY")
+
+
+def _complete_with_openai_translate(messages: list[dict[str, str]]) -> str:
+    api_key = _openai_translate_api_key()
+    if not api_key:
+        raise RuntimeError("OPENAI_TRANSLATE_API_KEY is not configured for the OpenAI Translate fallback")
+    return _complete_with_chat_completions(
+        _env_setting("OPENAI_TRANSLATE_BASE_URL") or OPENAI_TRANSLATE_DEFAULT_URL,
+        api_key=api_key,
+        key_env="OPENAI_TRANSLATE_API_KEY",
+        model=_env_setting("OPENAI_TRANSLATE_MODEL") or OPENAI_TRANSLATE_DEFAULT_MODEL,
+        messages=messages,
+        timeout=_int_env_setting(
+            ("OPENAI_TRANSLATE_TIMEOUT_SECONDS",), OPENAI_TRANSLATE_TIMEOUT_SECONDS),
+        provider="OpenAI Translate",
+    )
+
+
+_complete_with_openai = _complete_with_openai_translate
+
+
 def _complete_with_codex(prompt: str, cwd: str | Path | None) -> str:
     workdir = Path(cwd or os.environ.get(
         "TEEMO_CODEX_WORKDIR", str(Path.home() / ".local/share/teemobkk-news-codex")
@@ -271,20 +475,48 @@ def _complete_with_codex(prompt: str, cwd: str | Path | None) -> str:
         output_path.unlink(missing_ok=True)
 
 
+def _translation_provider_order() -> list[str]:
+    """Provider ids in call order: TRANSLATION_PROVIDER_ORDER first, then defaults."""
+    raw = _env_setting("TRANSLATION_PROVIDER_ORDER")
+    if not raw:
+        return list(DEFAULT_PROVIDER_ORDER)
+    ordered: list[str] = []
+    for token in re.split(r"[,;|/\s]+", raw):
+        key = _provider_key(token)
+        if key in DEFAULT_PROVIDER_ORDER and key not in ordered:
+            ordered.append(key)
+    return ordered or list(DEFAULT_PROVIDER_ORDER)
+
+
+_provider_order_names = _translation_provider_order
+
+
 def _configured_api_fallbacks(messages: list[dict[str, str]]) -> list[tuple[str, Callable[[], str]]]:
-    """Configured API fallbacks in call order; a provider without an API key is skipped."""
-    fallbacks: list[tuple[str, Callable[[], str]]] = []
+    """Configured API fallbacks in call order; a provider without an API key is skipped.
+
+    openai_translate is opt-in (only when OPENAI_TRANSLATE_API_KEY or, failing
+    that, OPENAI_API_KEY is set) and leads the default order; the
+    TRANSLATION_PROVIDER_ORDER env var reorders the configured providers.
+    """
+    available: dict[str, tuple[str, Callable[[], str]]] = {}
+    if _openai_translate_api_key():
+        available["openai_translate"] = (
+            "OpenAI Translate", lambda: _complete_with_openai_translate(messages))
     if _env_setting("DEEPSEEK_API_KEY"):
-        fallbacks.append(("DeepSeek", lambda: _complete_with_deepseek(messages)))
+        available["deepseek"] = ("DeepSeek", lambda: _complete_with_deepseek(messages))
     if _env_setting("LONGCAT_API_KEY"):
-        fallbacks.append(("LongCat", lambda: _complete_with_longcat(messages)))
+        available["longcat"] = ("LongCat", lambda: _complete_with_longcat(messages))
     if _env_setting("GEMINI_API_KEY"):
-        fallbacks.append(("Gemini", lambda: _complete_with_gemini(messages)))
+        available["gemini"] = ("Gemini", lambda: _complete_with_gemini(messages))
     if _env_setting("GROQ_API_KEY"):
-        fallbacks.append(("Groq", lambda: _complete_with_groq(messages)))
+        available["groq"] = ("Groq", lambda: _complete_with_groq(messages))
     if _env_setting("OPENROUTER_API_KEY") and _env_setting("OPENROUTER_TRANSLATE_MODEL"):
-        fallbacks.append(("OpenRouter", lambda: _complete_with_openrouter(messages)))
-    return fallbacks
+        available["openrouter"] = (
+            "OpenRouter", lambda: _complete_with_openrouter(messages))
+    ordered_ids = [pid for pid in _translation_provider_order() if pid in available]
+    ordered_ids += [pid for pid in DEFAULT_PROVIDER_ORDER
+                    if pid in available and pid not in ordered_ids]
+    return [available[pid] for pid in ordered_ids]
 
 
 def complete(messages: list[dict[str, str]], *, cwd: str | Path | None = None) -> str:
@@ -327,20 +559,47 @@ def complete(messages: list[dict[str, str]], *, cwd: str | Path | None = None) -
             "Codex CLI failed; trying API fallback (error_type=%s)",
             type(codex_error).__name__,
         )
+    # A provider parked by a 429 (daily RPD or per-minute RPM) is skipped without
+    # being called; only its own cooldown gates it, never the whole chain.
+    active_fallbacks = [(name, call) for name, call in fallbacks
+                        if not _provider_in_cooldown(name)]
+    skipped = [name for name, _call in fallbacks if _provider_in_cooldown(name)]
+    if skipped:
+        logging.warning(
+            "Providers in rate-limit cooldown are skipped: %s", ", ".join(skipped))
+    if not active_fallbacks:
+        raise RuntimeError(
+            f"Codex CLI failed ({_redact(str(codex_error))}); all configured API "
+            f"providers are in rate-limit cooldown ({', '.join(skipped)})"
+        )
     failures: list[tuple[str, Exception]] = []
-    for name, call in fallbacks:
+    failure_kinds: list[str | None] = []
+    for name, call in active_fallbacks:
         try:
             result = call()
         except Exception as fallback_error:
+            kind = _classify_rate_limit_error(str(fallback_error))
+            if kind is not None:
+                _record_provider_cooldown(name, str(fallback_error))
+            failure_kinds.append(kind)
             failures.append((name, fallback_error))
             logging.warning(
                 "%s fallback failed: %s", name, _redact(str(fallback_error))[:500]
             )
             continue
+        _clear_provider_cooldown(name)
         _record_success()
         logging.info("%s fallback succeeded after Codex CLI failure", name)
         return result
-    _record_failure()
+    # Rate-limit-only failures park their own providers and must not trip the
+    # global breaker: a healthy provider on the next cycle (or later in this
+    # same walk) is never blocked by another provider's daily ceiling. Genuine
+    # non-rate-limit failures still count toward the breaker as before.
+    if any(kind is None for kind in failure_kinds):
+        _record_failure()
+    else:
+        logging.warning(
+            "All API fallback failures were rate limits; circuit breaker not tripped")
     safe_codex_error = _redact(str(codex_error))
     safe_failures = "; ".join(
         f"{name} fallback failed ({_redact(str(error))[:500]})"
