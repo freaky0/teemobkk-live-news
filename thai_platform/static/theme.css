@@ -8,6 +8,8 @@
   --color-border-default:#d0dde6;
   --color-border-control:#718695;
   --color-action-primary:#14395b;
+  --color-action-primary-hover:#0f2c47;
+  --color-action-accent:#14395b;
   --color-text-on-primary:#fff;
   --color-accent-warm:#ffc347;
   --color-danger:#a52e26;
@@ -35,33 +37,6 @@
   --color-overlay-media:rgba(0,0,0,.78);
   --color-shadow-media:rgba(0,0,0,.35);
 }
-@media(prefers-color-scheme:dark){
-  :root:not([data-theme]){
-    color-scheme:dark;
-    --color-bg-canvas:#101b27;
-    --color-bg-surface:#182a3a;
-    --color-bg-subtle:#21394d;
-    --color-text-primary:#e5eef7;
-    --color-text-muted:#b8c9d8;
-    --color-border-default:#395064;
-    --color-border-control:#718695;
-    --color-action-primary:#24527a;
-    --color-danger:#ff958c;
-    --color-focus-ring:#e6aa54;
-    --color-text-notice:var(--color-text-muted);
-    --color-bg-hero:#1a3044;
-    --color-hero-overlay-dark-start:#101b27ed;
-    --color-hero-overlay-dark-mid:#101b27bf;
-    --color-text-hero:var(--color-text-muted);
-    --color-text-tag:#d0e6f8;
-    --color-bg-note:#393321;
-    --color-text-note:#f4e8c5;
-    --color-text-divider:var(--color-text-muted);
-    --color-bg-feedback-success:#203b4d;
-    --color-border-feedback-success:var(--color-border-default);
-    --color-bg-verified:#203b4d;
-  }
-}
 html[data-theme="dark"]{
   color-scheme:dark;
   --color-bg-canvas:#101b27;
@@ -71,21 +46,23 @@ html[data-theme="dark"]{
   --color-text-muted:#b8c9d8;
   --color-border-default:#395064;
   --color-border-control:#718695;
-  --color-action-primary:#24527a;
+  --color-action-primary:#2563eb;
+  --color-action-primary-hover:#1d4ed8;
+  --color-action-accent:#7cc4fa;
   --color-danger:#ff958c;
-    --color-focus-ring:#e6aa54;
-    --color-text-notice:var(--color-text-muted);
-    --color-bg-hero:#1a3044;
-    --color-hero-overlay-dark-start:#101b27ed;
-    --color-hero-overlay-dark-mid:#101b27bf;
-    --color-text-hero:var(--color-text-muted);
-    --color-text-tag:#d0e6f8;
-    --color-bg-note:#393321;
-    --color-text-note:#f4e8c5;
-    --color-text-divider:var(--color-text-muted);
-    --color-bg-feedback-success:#203b4d;
-    --color-border-feedback-success:var(--color-border-default);
-    --color-bg-verified:#203b4d;
+  --color-focus-ring:#e6aa54;
+  --color-text-notice:var(--color-text-muted);
+  --color-bg-hero:#1a3044;
+  --color-hero-overlay-dark-start:#101b27ed;
+  --color-hero-overlay-dark-mid:#101b27bf;
+  --color-text-hero:var(--color-text-muted);
+  --color-text-tag:#d0e6f8;
+  --color-bg-note:#393321;
+  --color-text-note:#f4e8c5;
+  --color-text-divider:var(--color-text-muted);
+  --color-bg-feedback-success:#203b4d;
+  --color-border-feedback-success:var(--color-border-default);
+  --color-bg-verified:#203b4d;
 }
 html[data-theme="light"]{color-scheme:light}
 .theme-toggle{width:44px;height:44px;flex:none;display:grid;place-items:center;border:1px solid var(--color-border-control);border-radius:10px;background:var(--color-bg-surface);color:var(--color-text-primary);padding:0}
@@ -103,5 +80,8 @@ html[data-theme="dark"] .news-search{background:var(--color-bg-subtle)}
 html[data-theme="dark"] .news-search input{background:var(--color-bg-surface);color:var(--color-text-primary);border-color:var(--color-border-control)}html[data-theme="dark"] .auth-card .field input:not([type=checkbox]){background:var(--color-bg-surface);color:var(--color-text-primary);border-color:var(--color-border-control)}
 html[data-theme="dark"] .auth-verified{background:var(--color-bg-verified);color:var(--color-text-primary)}
 html[data-theme="dark"] .skip{background:var(--color-bg-surface);color:var(--color-text-primary)}
-@media(max-width:600px){.theme-toggle{width:42px;height:42px}}
+html[data-theme="dark"] .btn.gold{color:#14304d}
+html[data-theme="dark"] .bottom a[aria-current=page],html[data-theme="dark"] .bottom .nav-write,html[data-theme="dark"] .news-live-tag,html[data-theme="dark"] .news-continuation-ellipsis,html[data-theme="dark"] .news-back-to-top{color:var(--color-action-accent)}
+html[data-theme="dark"] .news-back-to-top:hover{color:var(--color-text-on-primary)}
+@media(max-width:600px){.theme-toggle{width:42px;height:42px}html[data-theme="dark"] .hero{background:#101b27}html[data-theme="dark"] .hero:after{background:linear-gradient(180deg,transparent 0%,rgba(16,27,39,0.2) 38%,#101b27 64%,#101b27 100%)}}
 @media(prefers-reduced-motion:no-preference){.theme-toggle{transition:background-color .12s ease,color .12s ease}}
