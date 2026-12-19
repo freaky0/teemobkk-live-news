@@ -442,6 +442,38 @@ def translate_pending(limit: int = COLLECT_BATCH, throttle_seconds: float = 0.0,
         else:
             translations[str(row["link"])] = {"title": title, "summary": summary}
 
+    def _save_translations(batch_rows: list[dict[str, Any]],
+                           batch_translations: dict[str, dict[str, str]]) -> int:
+        saved_now = 0
+        for item_row in batch_rows:
+            link = str(item_row["link"])
+            translated = batch_translations.get(link)
+            if not translated:
+                continue
+            try:
+                with core.DB_LOCK:
+                    connection = core.db_connect()
+                    try:
+                        cursor = connection.execute(
+                            "UPDATE articles SET title_ko = ?, summary_ko = ? "
+                            "WHERE link = ? AND "
+                            "(COALESCE(TRIM(title_ko), '') = '' OR COALESCE(TRIM(summary_ko), '') = '')",
+                            (translated["title"], translated["summary"], link))
+                        connection.commit()
+                        saved_now += cursor.rowcount
+                    finally:
+                        connection.close()
+            except Exception as exc:
+                logging.warning("Korean translation could not be saved: %s", str(exc)[:120])
+                if strict_codex:
+                    raise
+        return saved_now
+
+    # Save already-Korean passthrough rows immediately.
+    passthrough_rows = [row for row in rows if str(row["link"]) in translations]
+    if passthrough_rows and not strict_codex:
+        completed += _save_translations(passthrough_rows, translations)
+
     for start in range(0, len(codex_rows), LISTING_BATCH_SIZE):
         batch = codex_rows[start:start + LISTING_BATCH_SIZE]
         try:
@@ -451,6 +483,7 @@ def translate_pending(limit: int = COLLECT_BATCH, throttle_seconds: float = 0.0,
             if strict_codex:
                 raise
             parsed = {}
+        batch_valid: dict[str, dict[str, str]] = {}
         for index, row in enumerate(batch):
             title = str(row.get("title") or "")
             summary = str(row.get("summary") or "")
@@ -470,32 +503,17 @@ def translate_pending(limit: int = COLLECT_BATCH, throttle_seconds: float = 0.0,
                     "Korean listing translation rejected because it omitted or changed a baht amount")
                 continue
             translations[str(row["link"])] = translated
+            batch_valid[str(row["link"])] = translated
+        # Persist each finished batch immediately so a later batch failure or restart
+        # never throws away already-translated work from this cycle.
+        if batch_valid and not strict_codex:
+            completed += _save_translations(batch, batch_valid)
         if throttle_seconds > 0 and start + LISTING_BATCH_SIZE < len(codex_rows):
             time.sleep(throttle_seconds)
 
-    if strict_codex and len(translations) != len(rows):
-        raise RuntimeError(
-            "translation did not return valid Korean listing text for every selected article")
-
-    for row in rows:
-        link = str(row["link"])
-        translated = translations.get(link)
-        if translated:
-            try:
-                with core.DB_LOCK:
-                    connection = core.db_connect()
-                    try:
-                        cursor = connection.execute(
-                            "UPDATE articles SET title_ko = ?, summary_ko = ? "
-                            "WHERE link = ? AND "
-                            "(COALESCE(TRIM(title_ko), '') = '' OR COALESCE(TRIM(summary_ko), '') = '')",
-                            (translated["title"], translated["summary"], link))
-                        connection.commit()
-                        completed += cursor.rowcount
-                    finally:
-                        connection.close()
-            except Exception as exc:
-                logging.warning("Korean translation could not be saved: %s", str(exc)[:120])
-                if strict_codex:
-                    raise
+    if strict_codex:
+        if len(translations) != len(rows):
+            raise RuntimeError(
+                "translation did not return valid Korean listing text for every selected article")
+        completed += _save_translations(rows, translations)
     return completed
