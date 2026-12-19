@@ -1175,6 +1175,10 @@ def _absolute_media_url(value: str, base_url: str) -> str:
         if parsed.scheme == "http":
             parsed = parsed._replace(scheme="https")
             candidate = urllib.parse.urlunsplit(parsed)
+        # MGR Online RSS emits mpics-cdn.mgronline.com (HTTP 404); their live
+        # og:image host serves the exact same asset path on mpics2.mgronline.com.
+        if parsed.hostname and parsed.hostname.lower() == "mpics-cdn.mgronline.com":
+            candidate = urllib.parse.urlunsplit(parsed._replace(netloc="mpics2.mgronline.com"))
     except (TypeError, ValueError):
         return ""
     return candidate

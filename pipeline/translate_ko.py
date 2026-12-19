@@ -98,7 +98,7 @@ def _parse_translation(content: str) -> dict[str, str] | None:
         return None
     title = str(data.get("title") or "").strip()
     summary = str(data.get("summary") or "").strip()
-    if not title or re.search(r"[\u3400-\u9fff]", title + summary):
+    if not title or re.search(r"[\u3400-\u9fff]", title + summary) or THAI_RE.search(title + summary):
         return None
     return {"title": title, "summary": summary}
 
@@ -141,7 +141,7 @@ def _parse_batch(content: str) -> dict[str, dict[str, str]]:
             continue
         title = str(item.get("title") or "").strip()
         summary = str(item.get("summary") or "").strip()
-        if not title or re.search(r"[\u3400-\u9fff]", title + summary):
+        if not title or re.search(r"[\u3400-\u9fff]", title + summary) or THAI_RE.search(title + summary):
             continue
         parsed[str(item["id"])] = {"title": title, "summary": summary}
     return parsed

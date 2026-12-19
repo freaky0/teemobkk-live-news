@@ -413,6 +413,13 @@ def project_video(value):
     return {'kind':'','url':'','embed_url':''}
 
 
+def _normalize_image_url(value):
+    url = (value or '').strip()
+    if url.startswith('https://mpics-cdn.mgronline.com/'):
+        return 'https://mpics2.mgronline.com/' + url[len('https://mpics-cdn.mgronline.com/'):]
+    return url
+
+
 def project(row):
     published=parse_datetime(row['published_at'])
     if published and timezone.is_naive(published):
@@ -427,7 +434,7 @@ def project(row):
         'category':(row['category'] or '').strip(),
         'published_at':published,
         'source_url':row['source_url'],
-        'image_url':row['image_url'] or '',
+        'image_url':_normalize_image_url(row['image_url']),
         'video_kind':video['kind'],
         'video_url':video['url'],
         'video_embed_url':video['embed_url'],
