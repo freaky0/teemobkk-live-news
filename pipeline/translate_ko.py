@@ -10,12 +10,14 @@ _REPO_ROOT = Path(__file__).resolve().parent.parent
 if str(_REPO_ROOT) not in sys.path:
     sys.path.insert(0, str(_REPO_ROOT))
 
+import difflib
 import json
 import logging
 import os
 import re
 import shutil
 import time
+import unicodedata
 from datetime import datetime, timedelta, timezone
 from typing import Any
 
@@ -54,6 +56,11 @@ LISTING_BATCH_SIZE = 10
 LISTING_RETRY_MINUTES = 15
 HANGUL_RE = re.compile(r"[\uac00-\ud7af]")
 THAI_RE = re.compile(r"[\u0e00-\u0e7f]")
+# Thai-expat core categories are translated before generic (일반) noise so a
+# limited daily quota is spent on visa/disaster/life/economy/tourism first.
+CORE_CATEGORIES = ("비자·이민", "사고·재난", "태국 생활", "태국 경제", "태국 관광")
+CORE_CATEGORY_PRIORITY = CORE_CATEGORIES
+_GENERIC_CATEGORY = "일반"
 
 
 def _messages(title: str, summary: str) -> list[dict[str, str]]:
@@ -199,6 +206,56 @@ def _preserves_currency_and_amounts(title: str, summary: str,
                                       (summary, translated["summary"])))
 
 
+def _normalize_duplicate_text(value: str) -> str:
+    """Case-fold and keep only letters/digits for duplicate-summary comparison."""
+    return "".join(
+        char for char in unicodedata.normalize("NFKC", str(value or "")).casefold()
+        if char.isalnum()
+    )
+
+
+def is_duplicate_summary(title: str, summary: str, *, threshold: float = 0.88) -> bool:
+    """True when a summary merely copies the title (equal, contained, or ~equal).
+
+    Both sides are normalized (punctuation/spacing/case removed) before the
+    checks; near-duplicates are caught with SequenceMatcher ratio >= 0.88.
+    Empty title or summary is never a duplicate.
+    """
+    left = _normalize_duplicate_text(title)
+    right = _normalize_duplicate_text(summary)
+    if not left or not right:
+        return False
+    if left == right or left in right or right in left:
+        return True
+    return difflib.SequenceMatcher(None, left, right).ratio() >= threshold
+
+
+def _pending_order_by(connection, tail: str = "collected_at DESC, published_at DESC, link DESC") -> str:
+    """Core-category/priority-first ORDER BY for pending listing selection.
+
+    Legacy schemas without category/priority columns keep the historical
+    newest-first order exactly, so pre-existing backfill rows are unaffected.
+    """
+    try:
+        columns = {str(row[1]) for row in connection.execute("PRAGMA table_info(articles)")}
+    except Exception:
+        columns = set()
+    parts: list[str] = []
+    if "category" in columns:
+        core_list = ",".join("'" + category.replace("'", "''") + "'" for category in CORE_CATEGORIES)
+        parts.append(
+            f"CASE WHEN category IN ({core_list}) THEN 0 "
+            f"WHEN COALESCE(category, '') IN ('', '{_GENERIC_CATEGORY}') THEN 2 ELSE 1 END ASC"
+        )
+    if "priority" in columns:
+        parts.append("COALESCE(priority, 0) DESC")
+    parts.append(tail)
+    return ", ".join(parts)
+
+
+_article_priority_order_by = _pending_order_by
+
+
 def _provider_order() -> list:
     """Use Codex first and DeepSeek only as a per-request fallback.
 
@@ -247,7 +304,7 @@ def _fetch_pending_group(connection, incomplete: str, condition: str,
     query = (
         "SELECT link, title, summary FROM articles "
         f"WHERE {incomplete} AND ({condition}) "
-        "ORDER BY collected_at DESC, published_at DESC, link DESC LIMIT ?"
+        f"ORDER BY {_pending_order_by(connection)} LIMIT ?"
     )
     return [dict(row) for row in connection.execute(query, (*params, limit))]
 
@@ -322,7 +379,7 @@ def translate_pending(limit: int = COLLECT_BATCH, throttle_seconds: float = 0.0,
                         query = (
                             "SELECT link, title, summary FROM articles "
                             f"WHERE {incomplete} AND link NOT IN ({placeholders}) "
-                            "ORDER BY collected_at DESC, published_at DESC, link DESC LIMIT ?"
+                            f"ORDER BY {_pending_order_by(connection)} LIMIT ?"
                         )
                         fallback = connection.execute(
                             query, (retry_before, *selected_links, remaining))
@@ -330,7 +387,7 @@ def translate_pending(limit: int = COLLECT_BATCH, throttle_seconds: float = 0.0,
                         query = (
                             "SELECT link, title, summary FROM articles "
                             f"WHERE {incomplete} "
-                            "ORDER BY collected_at DESC, published_at DESC, link DESC LIMIT ?"
+                            f"ORDER BY {_pending_order_by(connection)} LIMIT ?"
                         )
                         fallback = connection.execute(query, (retry_before, remaining))
                     rows.extend(dict(row) for row in fallback)

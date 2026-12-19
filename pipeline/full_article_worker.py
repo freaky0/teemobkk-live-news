@@ -43,6 +43,11 @@ STAGE_RETRY_HOURS = 1
 SUMMARY_CHUNK_CHARS = 6000
 USER_AGENT = ("Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 "
               "(KHTML, like Gecko) Chrome/131.0.0.0 Safari/537.36")
+# Thai-expat core categories get full-text translation/summary quota before
+# generic (일반) articles; within a tier, priority DESC wins, then recency.
+CORE_CATEGORIES = ("비자·이민", "사고·재난", "태국 생활", "태국 경제", "태국 관광")
+CORE_CATEGORY_PRIORITY = CORE_CATEGORIES
+_GENERIC_CATEGORY = "일반"
 
 FULL_TEXT_SYSTEM_PROMPT = (
     "너는 권한을 받은 태국 뉴스 기사의 전문 번역가다. 입력된 기사 본문을 빠짐없이 한국어로 번역한다. "
@@ -641,6 +646,29 @@ def public_article_filter(connection) -> tuple[str, list[str]]:
     return " AND ".join(clauses), params
 
 
+def _priority_order_by(connection) -> str:
+    """Core-category/priority-first ORDER BY; falls back to newest-first.
+
+    Schemas without category/priority columns (legacy test fixtures) keep the
+    historical published_at order byte-for-byte.
+    """
+    try:
+        columns = {str(row[1]) for row in connection.execute("PRAGMA table_info(articles)")}
+    except Exception:
+        columns = set()
+    parts: list[str] = []
+    if "category" in columns:
+        core_list = ",".join("'" + category.replace("'", "''") + "'" for category in CORE_CATEGORIES)
+        parts.append(
+            f"CASE WHEN category IN ({core_list}) THEN 0 "
+            f"WHEN COALESCE(category, '') IN ('', '{_GENERIC_CATEGORY}') THEN 2 ELSE 1 END ASC"
+        )
+    if "priority" in columns:
+        parts.append("COALESCE(priority, 0) DESC")
+    parts.append("published_at DESC, link DESC")
+    return ", ".join(parts)
+
+
 def select_region_balanced_rows(connection, columns: str, public_filter: str,
                                 public_params: list[str], work_filter: str,
                                 work_params: tuple, order_by: str, limit: int):
@@ -699,7 +727,7 @@ def fetch_candidates(limit: int = FETCH_LIMIT):
         work_params = (*dirty_markers, *dirty_markers, retry_before)
         rows = select_region_balanced_rows(
             connection, "link", public_filter, public_params, work_filter, work_params,
-            "published_at DESC, link DESC", max(1, min(int(limit), FETCH_LIMIT)),
+            _priority_order_by(connection), max(1, min(int(limit), FETCH_LIMIT)),
         )
         return [str(row["link"]) for row in rows]
 
@@ -780,7 +808,7 @@ def translate_pending(limit: int = TRANSLATION_LIMIT) -> int:
             "AND TRIM(COALESCE(full_text_ko,''))='' "
             "AND (full_text_translation_attempted_at IS NULL OR "
             "julianday(full_text_translation_attempted_at)<julianday(?))",
-            (retry_before,), "published_at DESC, link DESC",
+            (retry_before,), _priority_order_by(connection),
             max(1, min(int(limit), TRANSLATION_LIMIT)),
         )
     saved = 0
@@ -822,7 +850,7 @@ def summarize_pending(limit: int = SUMMARY_LIMIT) -> int:
             "AND TRIM(COALESCE(full_text_summary_hash,''))='' "
             "AND (full_text_summary_attempted_at IS NULL OR "
             "julianday(full_text_summary_attempted_at)<julianday(?))",
-            (retry_before,), "published_at DESC, link DESC",
+            (retry_before,), _priority_order_by(connection),
             max(1, min(int(limit), SUMMARY_LIMIT)),
         )
     saved = 0
