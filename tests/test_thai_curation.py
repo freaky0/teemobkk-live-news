@@ -136,6 +136,31 @@ class ThaiResidentsClassify(unittest.TestCase):
             with self.subTest(title=title):
                 self.assertFalse(taxonomy.is_thai_noise_article(title, summary, source, link))
 
+    def test_explicit_ads_and_travel_promos_are_blocked_without_overblocking_news(self):
+        ads = [
+            ("[방콕/파타야] 노팁/노옵션 $230상당혜택 - 판다랭크", "", "판다랭크", "https://example.test/ad1"),
+            ("EGCO Group นำ AI เพิ่มประสิทธิภาพโรงไฟฟ้า [ADVERTORIAL]", "", "The Standard", "https://example.test/ad2"),
+            ("태국 기업은 어떻게 수출을 시작할까? KBank 로드맵 [광고성 기사]", "", "The Standard", "https://example.test/ad3"),
+            ("블랙 프라이데이 항공권 특가 모음: 몰디브, 태국, 모리셔스", "", "Turning Left For Less", "https://example.test/ad4"),
+            ("에카차이 골프장, 12월 프로모션 진행", "주말 라운드 그린피 할인", "MGR Online", "https://example.test/ad5"),
+            ("노랑풍선, 태국관광청 손잡고 특별 프로모션", "", "열린뉴스통신", "https://example.test/ad6"),
+            ("✨[D-3] 압구정 1타 특강, 최대 40만원 할인 받는 법?!", "", "뉴스케이", "https://example.test/ad7"),
+        ]
+        for title, summary, source, link in ads:
+            with self.subTest(ad=title):
+                self.assertTrue(taxonomy.is_thai_noise_article(title, summary, source, link))
+
+        real_news = [
+            ("정부, 노후차 보상판매 신형 픽업트럭 8만 바트 할인 재확인", "", "MGR Online", "https://example.test/n1"),
+            ("우돈타니 경찰, 할인 교환 게임 유도 사기범 검거", "", "MGR Online", "https://example.test/n2"),
+            ("태국관광청, '100바트로 태국 전국 여행' 2차 진행", "", "MGR Online", "https://example.test/n3"),
+            ("Anutin and US diplomat discuss trade deal to boost bilateral investment", "", "Nation Thailand", "https://example.test/n4"),
+            ("태국 골프 대표팀, 아시안게임 금메달 획득", "", "Bangkok Post", "https://example.test/n5"),
+        ]
+        for title, summary, source, link in real_news:
+            with self.subTest(news=title):
+                self.assertFalse(taxonomy.is_thai_noise_article(title, summary, source, link))
+
     def test_spec_dictionary_terms_are_present(self):
         rules = dict(taxonomy.THAI_RULES)
         required = {

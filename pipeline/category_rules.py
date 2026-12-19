@@ -234,6 +234,37 @@ _CEREMONIAL_FRIENDSHIP_MARKERS = (
     "cultural heritage", "friendship", "ceremonial",
 )
 
+# --- Explicit advertisements / advertorials / travel-package spam ------------
+_EXPLICIT_AD_TAGS = (
+    "[advertorial]", "(advertorial)", "[sponsored]", "(sponsored)",
+    "[광고 기사]", "[광고성 기사]", "[유료광고]", "[유료 광고]", "[광고]", "[협찬]",
+    "[pr]", "ข่าวประชาสัมพันธ์", "sponsored content", "paid post",
+)
+_AD_SPAM_PUBLISHERS = (
+    "판다랭크", "pandarank",
+)
+_PACKAGE_AD_MARKERS = (
+    "노팁/노옵션", "노팁·노옵션", "노팁 노옵션", "노팁/노쇼핑", "노쇼핑/노옵션",
+    "상당혜택", "상당 혜택", "1타 특강",
+)
+_GOLF_MARKERS = (
+    "골프장", "골프 딜", "골프투어", "라운드", "라운딩", "그린피",
+    "golf course", "green fee", "golf deal", "สนามกอล์ฟ", "ออกรอบ", "กรีนฟี",
+)
+_PROMO_MARKERS = (
+    "프로모션", "특가", "딜 제안", "평일 요금", "할인 캠페인",
+    "promotion", "flash sale", "special deal", "โปรโมชั่น", "โปรฯ", "ดีล",
+)
+_BLACK_FRIDAY_DEAL_MARKERS = (
+    "블랙 프라이데이 특가", "블랙프라이데이 특가", "블랙 프라이데이 항공권 특가",
+    "블랙프라이데이 항공권 특가", "black friday deal", "black friday sale",
+    "black friday flight deal", "black friday promo",
+)
+_GOV_NEWS_EXEMPT_MARKERS = (
+    "정부", "태국관광청", "경찰", "체포", "검거", "사기", "보상판매", "법안", "내각",
+    "government", "police", "arrest", "scam", "fraud", "รัฐบาล", "ตำรวจ", "จับกุม",
+)
+
 
 def _mentions_publisher_suffix(title_lower: str, names: tuple[str, ...]) -> bool:
     return any(sep + name in title_lower
@@ -282,6 +313,23 @@ def is_thai_noise_article(title=None, summary: str = "", source: str = "", link:
     )
     if is_vietnam_promo and any(marker in body_text for marker in _CEREMONIAL_FRIENDSHIP_MARKERS):
         return True
+
+    # 4. Explicit advertorials, sponsored posts, travel-package / golf / sale ads.
+    if any(tag in title_text for tag in _EXPLICIT_AD_TAGS):
+        return True
+    if any(pub in publisher_text for pub in _AD_SPAM_PUBLISHERS) or _mentions_publisher_suffix(title_text, _AD_SPAM_PUBLISHERS):
+        return True
+    if any(marker in body_text for marker in _PACKAGE_AD_MARKERS):
+        return True
+    if any(marker in body_text for marker in _BLACK_FRIDAY_DEAL_MARKERS):
+        return True
+    if "특가 모음" in title_text and any(k in title_text for k in ("항공권", "호텔", "리조트", "여행", "투어")):
+        return True
+    if ("노랑풍선" in title_text or "하나투어" in title_text or "모두투어" in title_text or "참좋은여행" in title_text) and any(k in title_text for k in ("프로모션", "특가", "할인", "기획전")):
+        return True
+    if any(g in body_text for g in _GOLF_MARKERS) and any(p in body_text for p in _PROMO_MARKERS):
+        if not any(exempt in body_text for exempt in _GOV_NEWS_EXEMPT_MARKERS):
+            return True
     return False
 
 
