@@ -86,7 +86,7 @@ function cleanTitle(value,source){let text=String(value||'').replace(/(?:https?:
 const shown=(s,label)=>{const t=String(s==null?'':s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   return '실제 <b class="'+label+'">'+t+'</b>'};
 
-var V={tab:CFG.wantThai?'thai':'global',lastNews:CFG.wantThai?'thai':'global',cats:[],hours:24,q:'',terms:[],limit:PAGE,tag:null,mode:'all',value:'',offset:0,pickOnly:false,language:CFG.lang==='en'&&!CFG.wantThai?'en':'all'};
+var V={tab:CFG.wantThai?'thai':'global',lastNews:CFG.wantThai?'thai':'global',cats:[],hours:24,q:'',terms:[],limit:PAGE,tag:null,mode:'all',value:'',offset:0,pickOnly:false,language:CFG.lang==='en'&&!CFG.wantThai?'en':'all',koPriority:CFG.lang==='ko'&&!CFG.admin};
 const SHARE_LIMITS={categories:24,terms:10,category:120,term:160,query:160,source:160};
 function uniqueValues(values,maxLength,maxItems){
   const seen=new Set(),out=[];
@@ -131,6 +131,7 @@ function restoreUrlState(){
     if(CFG.lang==='en'&&!CFG.wantThai)V.language=language;
     else{params.delete('language');dropLanguage=true}}
   else if(language){params.delete('language');dropLanguage=true}
+  if(CFG.lang==='ko'&&!CFG.admin){V.koPriority=params.get('ko')!=='0'}
   const priority=params.get('priority');
   if(priority){V.mode='priority';V.value=priority.slice(0,8)}
   else if(params.get('source_type')==='official')V.mode='official';
@@ -138,22 +139,30 @@ function restoreUrlState(){
   if(q)q.value=V.q;
   if(hours)hours.value=String(V.hours);
   if(languageFilter)languageFilter.value=V.language;
+  syncKoToggle();
   if(dropTab||dropLanguage){
     const fragment=hash.toString();
     url.hash=fragment?'#'+fragment:'';
     history.replaceState(history.state,'',url.pathname+url.search+url.hash)}
   renderGuide();syncLanguageLinks()}
+function syncKoToggle(){
+  const btn=document.querySelector('#ko-priority-toggle');if(!btn)return;
+  const on=!!V.koPriority;
+  btn.classList.toggle('active',on);
+  btn.setAttribute('aria-pressed',on?'true':'false');
+  btn.textContent=(on?'\u2713 '+CFG.koPriorityOn:CFG.koPriorityOff);}
 function syncLanguageLinks(){
   document.querySelectorAll('.langbar a').forEach(link=>{
     try{
       const target=new URL(link.getAttribute('href'),location.href),params=new URLSearchParams(location.search);
       if(target.pathname.indexOf('/news/ko')>=0)params.delete('language');
+      else params.delete('ko');
       target.search=params.toString();target.hash=location.hash;
       link.href=target.pathname+target.search+target.hash
     }catch(e){}})}
 function writeUrlState(){
   const url=new URL(location.href),params=url.searchParams,hash=new URLSearchParams(url.hash.slice(1));
-  ['tab','hours','category','term','q','source','picked','language','priority','source_type'].forEach(key=>params.delete(key));
+  ['tab','hours','category','term','q','source','picked','language','ko','priority','source_type'].forEach(key=>params.delete(key));
   if(Number(V.hours)!==24)params.set('hours',String(V.hours));
   const categories=uniqueValues(V.cats.concat(V.tag&&V.tag.k==='cat'?[V.tag.v]:[]),SHARE_LIMITS.category,SHARE_LIMITS.categories);
   if(categories.length>1)categories.forEach(value=>params.append('category',value));
@@ -163,6 +172,7 @@ function writeUrlState(){
   if(V.tag&&V.tag.k==='src')params.set('source',String(V.tag.v||'').slice(0,SHARE_LIMITS.source));
   if(V.pickOnly)params.set('picked','1');
   if(V.language&&V.language!=='all')params.set('language',V.language);
+  if(CFG.lang==='ko'&&!CFG.admin&&!V.koPriority)params.set('ko','0');
   if(V.mode==='priority')params.set('priority',V.value||'5');
   else if(V.mode==='official')params.set('source_type','official');
   hash.delete('tab');hash.delete('cat');
@@ -336,7 +346,13 @@ function keep(a){
   const q=(V.q||'').trim();
   if(q&&!termMatch((a.title||'')+' '+(a.summary||'')+' '+(a.source||'')+' '+labels.join(' '),q))return false;
   return true}
-function visible(){return articles().filter(a=>(CFG.lang!=='en'||CFG.wantThai||V.language==='all'||articleLang(a)==='en')&&(!PUBLIC||keep(a)))}
+function hasKoTitle(a){
+  return Boolean(String(a&&a.title_ko||'').trim())||/[\\uac00-\\ud7af]/.test(cleanTitle(a&&a.title,a&&a.source))}
+function visible(){
+  const rows=articles().filter(a=>(CFG.lang!=='en'||CFG.wantThai||V.language==='all'||articleLang(a)==='en')&&(!PUBLIC||keep(a)));
+  if(CFG.lang==='ko'&&!CFG.admin&&V.koPriority){
+    return rows.filter(hasKoTitle).concat(rows.filter(a=>!hasKoTitle(a)))}
+  return rows}
 function summaryBlock(a){
   const s=a.summary||'';if(!s)return '';
   const long=s.length>220;
@@ -398,7 +414,7 @@ function card(a,th,lead,first,last){
   const internal=CFG.admin?'':newsroomHref(a);
   const href=internal||storyHref(a.original_link||a.link),target=internal?'':' target="_blank" rel="noopener nofollow"';
   const title=href?'<a href="'+esc(href)+'"'+target+'>'+hl(cleanTitle(view.title,a.source))+'</a>':hl(cleanTitle(view.title,a.source));
-  const openLabel=CFG.lang==='en'?'Read article':CFG.lang==='th'?'อ่านข่าว':'본문 보기';
+  const openLabel=CFG.openArticle;
   const original=storyHref(a.original_link||a.link);
   const sourceLink=original?'<a class="open" href="'+esc(original)+'" target="_blank" rel="noopener nofollow">'+esc(CFG.briefing.openOriginal)+' ↗</a>':'';
   const actions=CFG.admin?cardActs(a):(internal?'<div class="acts"><a class="open" href="'+esc(internal)+'">'+openLabel+'</a>'+sourceLink+'</div>':
@@ -420,28 +436,46 @@ function renderPills(){
   const th=V.tab==='thai';
   const row=document.querySelector(th?'#filters-thai':'#filters-global');
   document.querySelector(th?'#filters-global':'#filters-thai').hidden=true;
+  const drawerWasOpen=Boolean(row.querySelector('details.filter-drawer[open]'));
   const cats=th?THAI_CATS:GLOBAL_CATS;
   // A source the operator switched off is dropped by the server, so a pill for it would
   // return nothing: leave it out rather than offer a filter that cannot match.
   const srcs=(th?THAI_SRC:GLOBAL_SRC).filter(s=>!(OFF&&OFF.indexOf(s)>=0));
-  const items=[['전체','전체']].concat(cats.map(c=>Array.isArray(c)?c:[c,c]));
+  const catPairs=cats.map(c=>Array.isArray(c)?c:[c,c]);
+  const coreOrder=th?(CFG.coreThaiCats||[]):(CFG.coreGlobalCats||[]);
+  const coreSet=new Set(coreOrder);
+  const byValue=new Map(catPairs.map(pair=>[pair[0],pair]));
+  const primaryCats=[['전체','전체']].concat(coreOrder.map(k=>byValue.get(k)).filter(Boolean));
+  const extraCats=catPairs.filter(pair=>!coreSet.has(pair[0]));
+  const makeCatBtn=pair=>{
+    const n=PUBLIC?pillCount(pair[0]):0;
+    const badge=(PUBLIC&&n&&pair[0]!=='전체')?'<i>'+n+'</i>':'';
+    const on=catOn(pair[0]);
+    return '<button type="button" class="pill'+(th?' th':'')+(on?' active':'')+
+      '" data-cat="'+esc(pair[0])+'" aria-pressed="'+(on?'true':'false')+'">'+esc(pair[1])+badge+'</button>'};
+  const makeSrcBtn=s=>{
+    const on=V.tag&&V.tag.k==='src'&&V.tag.v===s;
+    return '<button type="button" class="pill src'+(th?' th':'')+(on?' active':'')+
+      '" data-src="'+esc(s)+'" aria-pressed="'+(on?'true':'false')+'">'+esc(s)+'</button>'};
   // Teemo's Pick sits first because it is a mode, not a category: the operator's judgement, which a
   // reader can filter by. It composes with the rest - picking it together with 트럼프 asks for
   // stories that are both, which is what selecting two things means everywhere else on this page.
   const pickPill='<button type="button" class="pill pick'+(V.pickOnly?' active':'')+
     '" data-pick="1" aria-pressed="'+(V.pickOnly?'true':'false')+'">'+PICK_ICON+' '+PICK+'</button>';
-  row.innerHTML=pickPill+items.map(pair=>{
-    const n=PUBLIC?pillCount(pair[0]):0;
-    const badge=(PUBLIC&&n&&pair[0]!=='전체')?'<i>'+n+'</i>':'';
-    const on=catOn(pair[0]);
-    return '<button type="button" class="pill'+(th?' th':'')+(on?' active':'')+
-      '" data-cat="'+esc(pair[0])+'" aria-pressed="'+(on?'true':'false')+'">'+esc(pair[1])+badge+'</button>'}).join('')+
-    (srcs.length?'<span class="pillsep"></span>':'')+
-    srcs.map(s=>{
-      const on=V.tag&&V.tag.k==='src'&&V.tag.v===s;
-      return '<button type="button" class="pill src'+(th?' th':'')+(on?' active':'')+
-        '" data-src="'+esc(s)+'" aria-pressed="'+(on?'true':'false')+'">'+esc(s)+'</button>'}).join('')+
-    (V.tag?'<button type="button" class="pill on" id="clrtag">✕ '+esc(V.tag.v)+'</button>':'');
+  const primaryHtml='<div class="pills-primary">'+pickPill+primaryCats.map(makeCatBtn).join('')+
+    (V.tag?'<button type="button" class="pill on" id="clrtag">\u2715 '+esc(V.tag.v)+'</button>':'')+'</div>';
+  const drawerActive=extraCats.filter(p=>catOn(p[0])).length+
+    (V.tag&&V.tag.k==='src'&&srcs.indexOf(V.tag.v)>=0?1:0);
+  const drawerHtml=(extraCats.length||srcs.length)
+    ?('<details class="filter-drawer"'+(drawerWasOpen?' open':'')+'>'+
+      '<summary class="filter-drawer-summary"><span>'+esc(CFG.filterDrawer)+
+      (drawerActive?'<span class="filter-drawer-badge">'+drawerActive+'</span>':'')+'</span></summary>'+
+      '<div class="filter-drawer-body">'+
+      (extraCats.length?'<div class="filter-group"><span class="filter-group-label">'+esc(CFG.filterMoreTopics)+'</span>'+extraCats.map(makeCatBtn).join('')+'</div>':'')+
+      (srcs.length?'<div class="filter-group"><span class="filter-group-label">'+esc(CFG.filterSources)+'</span>'+srcs.map(makeSrcBtn).join('')+'</div>':'')+
+      '</div></details>')
+    :'';
+  row.innerHTML=primaryHtml+drawerHtml;
   row.hidden=false;
   const pickBtn=row.querySelector('button[data-pick]');
   if(pickBtn)pickBtn.onclick=()=>{V.pickOnly=!V.pickOnly;V.limit=PAGE;V.offset=0;renderPills();writeUrlState();fetchFeed()};
@@ -614,13 +648,15 @@ function renderFeed(){
     document.querySelector('#counts').innerHTML=fmt('총 <b>{n}</b>건',all.length);
     document.querySelector('#more').hidden=PUBLIC?true:!DATA.has_more;return}
   const groups=[];
+  const koSplit=CFG.lang==='ko'&&!CFG.admin&&V.koPriority;
   view.forEach(a=>{
-    const key=bangkokDay(a.published_at)||'unknown';
+    const orig=koSplit&&!hasKoTitle(a);
+    const key=(orig?'orig|':'')+(bangkokDay(a.published_at)||'unknown');
     let group=groups[groups.length-1];
-    if(!group||group.key!==key){group={key:key,sample:a.published_at,items:[]};groups.push(group)}
+    if(!group||group.key!==key){group={key:key,orig:orig,sample:a.published_at,items:[]};groups.push(group)}
     group.items.push(a)});
   feed.innerHTML=groups.map(group=>{
-    const day=group.items,stamp=dayLabel(group.sample);
+    const day=group.items,stamp=dayLabel(group.sample)+(group.orig?CFG.origSectionSuffix:'');
     return '<section class="bucket"><p class="bucket-h"><span>'+esc(stamp)+'</span><span class="bcount">'+day.length+esc(CFG.units.count)+'</span></p>'+
       day.map((a,i)=>card(a,th,false,i===0,i===day.length-1)).join('')+'</section>'
   }).join('');
@@ -630,7 +666,7 @@ function renderFeed(){
       +(CFG.admin?'<span class="admin">'+fmt(', 보관 <b>{n}</b>건',archiveTotal)+'</span>':''));
   document.querySelector('#more').hidden=!(PUBLIC
     ? all.length>view.length
-    : (DATA.has_more&&(CFG.lang==='en'&&V.language==='en'||view.length>=V.limit)));
+    : (all.length>view.length||(DATA.has_more&&(CFG.lang==='en'&&V.language==='en'||view.length>=V.limit))));
   const pend=PENDING[region()]||0,np=document.querySelector('#newpill');
   if(pend>0){np.textContent=fmt('새 뉴스 {n}건 보기',pend);np.dataset.show='1'}
   else{np.dataset.show='0';np.textContent=''}
@@ -700,7 +736,8 @@ function clearText(){
 function buildQuery(){
   const p=new URLSearchParams();
   p.set('region',V.tab==='thai'?'태국':'글로벌');
-  p.set('hours',V.hours);p.set('limit',V.limit);p.set('offset',V.offset);p.set('lang',CFG.lang);
+  const reqLimit=(CFG.lang==='ko'&&!CFG.admin&&V.koPriority)?Math.max(V.limit,100):V.limit;
+  p.set('hours',V.hours);p.set('limit',reqLimit);p.set('offset',V.offset);p.set('lang',CFG.lang);
   if(V.mode==='priority')p.set('priority',V.value||'5');
   else if(V.mode==='official')p.set('source_type','official');
   // Every selected condition goes into ONE request, and a repeated parameter means all of them:
@@ -1172,6 +1209,8 @@ document.querySelector('#hours').onchange=()=>{V.hours=Number(document.querySele
   V.limit=PAGE;V.offset=0;writeUrlState();fetchFeed()};
 const languageFilter=document.querySelector('#language-filter');
 if(languageFilter)languageFilter.onchange=()=>{V.language=languageFilter.value==='all'?'all':'en';V.limit=PAGE;V.offset=0;writeUrlState();renderBriefing();renderFeed();if(!PUBLIC)fetchFeed()};
+const koToggle=document.querySelector('#ko-priority-toggle');
+if(koToggle)koToggle.onclick=()=>{V.koPriority=!V.koPriority;V.limit=PAGE;V.offset=0;syncKoToggle();writeUrlState();if(PUBLIC)renderFeed();else fetchFeed()};
 document.querySelector('#more').onclick=async()=>{
   if(PUBLIC){
     if(V.limit+PAGE>articles().length&&!FULL[region()])await loadFull();
@@ -1514,12 +1553,23 @@ def _newsroom_href(item: dict) -> str:
     return "/thai/newsroom/" + article_id + "/?presentation=root"
 
 
+def _has_korean_title(item: dict) -> bool:
+    if str(item.get("title_ko") or "").strip():
+        return True
+    return bool(re.search(r"[\uac00-\ud7af]", str(item.get("title") or "")))
+
+
 def _seed_cards(items: list, want_thai: bool, lang: str, limit: int = 25) -> str:
     rows = []
     labels = ui_text.cat_labels(lang)
     expand_label = ui_text.UI[lang]["expand"]
     original_label = ui_text.UI[lang]["openOriginal"]
-    visible_items = items if lang != "en" else [item for item in items if _article_language(item) == "en"]
+    if lang == "en":
+        visible_items = [item for item in items if _article_language(item) == "en"]
+    elif lang == "ko":
+        visible_items = sorted(items, key=lambda item: (0 if _has_korean_title(item) else 1))
+    else:
+        visible_items = items
     for item in visible_items[:limit]:
         original_title = _clean_title(item.get("title")) or ""
         original_summary = str(item.get("summary") or "")
@@ -1727,6 +1777,15 @@ def render(*, public: bool, datadir: str, want_thai: bool, icon_prefix: str, adm
             "openOriginal", "expand", "collapse", "timeUnknown", "dayUnknown")},
         "filterOpen": {"ko": "주제·출처 보기", "en": "Topics & sources", "th": "หมวดหมู่และแหล่งข่าว"}[lang],
         "filterClose": {"ko": "필터 접기", "en": "Hide filters", "th": "ซ่อนตัวกรอง"}[lang],
+        "filterDrawer": ui_text.UI[lang]["filterDrawer"],
+        "filterMoreTopics": ui_text.UI[lang]["filterMoreTopics"],
+        "filterSources": ui_text.UI[lang]["filterSources"],
+        "coreGlobalCats": ["금리", "미국 정책", "지정학", "ETF·수급", "시장·가격"],
+        "coreThaiCats": ["비자·이민", "사고·재난", "태국 생활", "태국 경제", "태국 정치·사회"],
+        "koPriorityOn": ui_text.UI[lang]["koPriorityOn"],
+        "koPriorityOff": ui_text.UI[lang]["koPriorityOff"],
+        "origSectionSuffix": ui_text.UI[lang]["origSectionSuffix"],
+        "openArticle": ui_text.UI[lang]["openArticle"],
         "trendLabel": ui_text.UI[lang]["trendLabel"],
         "trendAliases": taxonomy.TREND_ALIASES,
         "trendThaiSource": "태국어: " if lang == "ko" else "Thai: ",
@@ -1818,7 +1877,7 @@ def render(*, public: bool, datadir: str, want_thai: bool, icon_prefix: str, adm
                        '--dim:#5b5f5d;--line:#d1d1ce;--line2:#d1d1ce;--accent:#0f7a52;'
                        '--accent-bright:#3ecf8e;--accent-dim:rgba(15,122,82,.10);--thai:#0f7a52;'
                        '--official:#0f7a52;--hot:#b23b3b;--warn:#b23b3b;--content:1180px;'
-                       '--serif:system-ui,-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",'
+                       '--serif:"Wanted Sans Variable",system-ui,-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo",'
                        '"Noto Sans KR",sans-serif;'
                        'background:var(--bg);color:var(--text);font-family:var(--sans);font-size:16px;'
                        'line-height:1.7}\n'
@@ -1843,13 +1902,16 @@ def render(*, public: bool, datadir: str, want_thai: bool, icon_prefix: str, adm
                        'body.site-roots .bar .theme-toggle{display:none}\n'
                        'body.site-roots main.wrap{max-width:1180px;width:100%;flex:1 0 auto}\n'
                        'body.site-roots .footer{flex:0 0 auto}\n'
+                       '@media(max-width:767px){\n'
+                       'body.site-roots .bar-in{padding:14px 16px;align-items:center}\n'
+                       'body.site-roots .bar h1{font-size:21px}\n'
+                       '}\n'
                        # The dashboard nav has to stay whole on the narrowest phones: the six root
-                       # sections wrap instead of running past the viewport, and the focus ring is
-                       # drawn inside the link so it can never sit outside the screen edge.
+                       # sections wrap inside the drawer without running past the viewport, and the
+                       # focus ring is drawn inside the link so it never sits outside the screen edge.
                        '@media(max-width:360px){\n'
                        'body.site-roots .nav.wrap{padding-inline:12px}\n'
                        'body.site-roots .nav.wrap .brand-word{font-size:17px}\n'
-                       'body.site-roots .theme-toggle{font-size:10.5px;padding:5px 9px;min-height:34px}\n'
                        'body.site-roots .nav.wrap .primary-nav{flex-wrap:wrap;gap:0 10px;overflow:visible}\n'
                        'body.site-roots .nav.wrap .primary-nav a{flex:0 0 auto;font-size:12px;min-height:44px;'
                        'outline-offset:-2px}\n'
@@ -1870,6 +1932,12 @@ def render(*, public: bool, datadir: str, want_thai: bool, icon_prefix: str, adm
                        (html.escape(ui_text.UI[lang]["languageFilterAria"], quote=True),
                         html.escape(ui_text.UI[lang]["languageEnglish"]),
                         html.escape(ui_text.UI[lang]["languageAll"]))) if lang == "en" and not want_thai else ""
+    ko_priority_toggle = (
+        '<button id="ko-priority-toggle" class="ko-toggle active" type="button" '
+        'aria-pressed="true" title="%s">\u2713 %s</button>' %
+        (html.escape(ui_text.UI[lang]["koPriorityTitle"], quote=True),
+         html.escape(ui_text.UI[lang]["koPriorityOn"]))
+    ) if lang == "ko" and not admin else ""
     stylesheet = ('<link rel="stylesheet" href="%s">' % html.escape(css_href, quote=True)
                   if css_href else '<style>\n%s</style>' % CSS)
     script = SCRIPT.replace("__CONFIG__", json.dumps(config, ensure_ascii=False, separators=(",", ":")))
@@ -1957,6 +2025,7 @@ __TABS__
       <option value="2160">전체 기간</option>
     </select>
     {language_filter}
+    {ko_priority_toggle}
     {admin_toolbar}
     <button id="filter-toggle" class="filter-toggle" type="button" aria-controls="filters-global filters-thai" aria-expanded="false">{html.escape(config['filterOpen'])}</button>
     <button id="newpill" class="newpill" type="button"></button>

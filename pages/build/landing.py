@@ -241,7 +241,6 @@ PAGE = r'''<!doctype html>
 <head>
 <meta charset="utf-8">
 __THEME_HEAD__
-<script>try{if(!window.matchMedia||!window.matchMedia("(prefers-reduced-motion: reduce)").matches)document.documentElement.classList.add("reveal-enabled");}catch(e){}</script>
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>TeemoBKK | 차트보다 먼저 읽는 뉴스</title>
 <meta name="description" content="시장이 움직이는 이유를 전합니다. 금리와 정책, 지정학과 수급까지. 트레이더의 경제 뉴스와 시장 관점, 무료 트레이딩뷰 지표.">
@@ -267,26 +266,13 @@ __SHARED_THEME_CSS__
 .skip:focus,.skip:focus-visible{transform:none}
 .skip:focus-visible{outline:3px solid var(--text);outline-offset:2px}
 
-/* Motion is progressive enhancement: content is visible without it. */
+/* Motion is progressive enhancement: content is always immediately visible. */
 @keyframes hero-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @media(prefers-reduced-motion:no-preference){
  .hero-copy h1,.hero-copy .intro,.hero-actions,.hero-index{animation:hero-in .7s cubic-bezier(.2,.7,.2,1) both}
  .hero-copy .intro{animation-delay:.08s}
  .hero-actions{animation-delay:.16s}
  .hero-index{animation-delay:.22s}
-}
-.reveal-enabled .section > *:not(noscript),.reveal-enabled .about > *{opacity:0;transform:translateY(14px);transition:opacity .55s ease,transform .55s ease}
-.reveal-enabled .section.is-visible > *:not(noscript),.reveal-enabled .about.is-visible > *{opacity:1;transform:none}
-.reveal-enabled .section > :nth-child(2),.reveal-enabled .about > :nth-child(2){transition-delay:70ms}
-.reveal-enabled .section > :nth-child(3),.reveal-enabled .about > :nth-child(3){transition-delay:140ms}
-.reveal-enabled .section > :nth-child(4),.reveal-enabled .about > :nth-child(4){transition-delay:210ms}
-.reveal-enabled .section > :nth-child(5),.reveal-enabled .about > :nth-child(5){transition-delay:280ms}
-.reveal-enabled .section > :nth-child(6),.reveal-enabled .about > :nth-child(6){transition-delay:350ms}
-.reveal-enabled .section > :nth-child(7),.reveal-enabled .about > :nth-child(7){transition-delay:420ms}
-.reveal-enabled .section > :nth-child(8),.reveal-enabled .about > :nth-child(8){transition-delay:490ms}
-.reveal-enabled .news-strip img{transform:scale(1.035);transition:transform 1.3s ease}
-.reveal-enabled .section.is-visible .news-strip img{transform:scale(1)}
-@media(prefers-reduced-motion:no-preference){
  @keyframes image-settle{from{transform:scale(1.035)}to{transform:none}}
  .hero-image img{animation:image-settle 1.3s ease both}
 }
@@ -338,16 +324,14 @@ h2{font-size:clamp(24px,3vw,34px);line-height:1.18;letter-spacing:-.035em;margin
 .news-strip img{display:block;width:100%;height:100%;object-fit:cover;object-position:center 42%}
 .news-strip::after{content:"";position:absolute;inset:0;background:linear-gradient(180deg,rgba(23,26,24,0) 38%,rgba(23,26,24,.8))}
 .news-strip figcaption{position:absolute;left:0;right:0;bottom:0;z-index:1;padding:12px 16px;color:#f2f2f1;font-size:13.5px;line-height:1.5;word-break:keep-all}
-.posts{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:28px 40px;margin-top:26px}
-.post{display:flex;flex-direction:column;padding:0}
-.post:first-child{grid-column:1/-1;max-width:60ch}
-.post:first-child h3{font-size:20px;line-height:1.35}
+.posts{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:24px;margin-top:26px;align-items:stretch}
+.post{display:flex;flex-direction:column;padding:20px;background:var(--surface);border:1px solid var(--line);border-radius:var(--radius)}
 .post time{display:block;margin:0 0 10px;font:400 13.5px/1.5 var(--sans);color:var(--muted)}
-.post h3{font-size:20px;line-height:1.35;letter-spacing:-.025em;margin:0 0 8px;font-weight:750;word-break:keep-all}
+.post h3{font-size:19px;line-height:1.38;letter-spacing:-.025em;margin:0 0 8px;font-weight:750;word-break:keep-all}
 .post h3 a:hover{color:var(--accent)}
-.post p{font-size:17px;color:var(--text);margin:0;line-height:1.75;max-width:60ch;word-break:keep-all}
-.post .substack-post-image{display:block;width:100%;aspect-ratio:16/9;object-fit:cover;margin:0 0 14px;background:var(--surface2)}
-.post .read{display:inline-flex;align-items:center;min-height:40px;color:var(--accent);font:600 13.5px/1.5 var(--sans);margin-top:10px}
+.post p{font-size:15.5px;color:var(--muted);margin:0;line-height:1.68;display:-webkit-box;-webkit-line-clamp:4;-webkit-box-orient:vertical;overflow:hidden;word-break:keep-all}
+.post .substack-post-image{display:block;width:100%;aspect-ratio:16/9;max-height:200px;object-fit:cover;border-radius:4px;margin:0 0 14px;background:var(--surface2)}
+.post .read{display:inline-flex;align-items:center;min-height:40px;color:var(--accent);font:600 13.5px/1.5 var(--sans);margin-top:auto;padding-top:12px}
 .post .read:hover{text-decoration:underline;text-underline-offset:4px}
 .note{font-size:13.5px;color:var(--muted);margin-top:22px;max-width:60ch;line-height:1.75}
 __INDICATOR_CSS__
@@ -390,9 +374,7 @@ __INDICATOR_CSS__
 @media(max-width:1023px){
  .hero{grid-template-columns:1fr;align-items:start;gap:34px}
  .hero-index{max-width:520px}
- .posts{grid-template-columns:1fr;gap:26px}
- .post:first-child{grid-column:auto;max-width:none}
- .post:first-child h3{font-size:20px}
+ .posts{grid-template-columns:repeat(2,minmax(0,1fr));gap:20px}
  .about{grid-template-columns:1fr;gap:28px}
 }
 @media(max-width:767px){
@@ -408,9 +390,10 @@ __INDICATOR_CSS__
  .news-strip{height:120px;margin-top:20px}
  .news-strip figcaption{font-size:13.5px;padding:9px 12px}
  .news-new{top:calc(env(safe-area-inset-top,0px) + 4px);min-height:46px;padding:8px 15px;font-size:13.5px}
- .post h3{font-size:20px;line-height:1.35}
- .post:first-child h3{font-size:20px}
- .post p{font-size:17px}
+ .posts{grid-template-columns:1fr;gap:18px}
+ .post{padding:18px}
+ .post h3{font-size:19px;line-height:1.38}
+ .post p{font-size:15.5px}
  .kinetic{padding:42px 0}
  .kinetic-flow{grid-template-columns:minmax(0,1fr);row-gap:8px}
  .kinetic-step{font-size:clamp(32px,9vw,42px);line-height:1.02;--kinetic-enter-x:-46px}
@@ -418,8 +401,7 @@ __INDICATOR_CSS__
  .kinetic-arrow{min-height:32px;transform:rotate(90deg)}
 }
 @media(prefers-reduced-motion:reduce){
- .reveal-enabled .section > *:not(noscript),.reveal-enabled .about > *{opacity:1;transform:none;transition:none}
- .reveal-enabled .news-strip img,.hero-image img{transform:none;transition:none;animation:none}
+ .hero-image img{transform:none;transition:none;animation:none}
  .kinetic-copy{animation:none!important;opacity:1;transform:none}
  *,*::before,*::after{transition:none!important;animation:none!important}
 }
@@ -452,7 +434,7 @@ __HEADER__
     </ul>
   </div>
 </section>
-<section class="section" id="news" aria-labelledby="news-title"><div class="sec-head"><h2 id="news-title">최근 경제 뉴스</h2></div><p class="section-intro">금리와 경기, 기업과 정책, 지정학까지. 시장에 연결되는 소식을 원문과 시각으로 확인하세요.</p><div class="news-status"><span class="live">● 자동 수집 · 한국어로 표시</span><span id="update-status" role="status">수집 상태 확인 중</span><button class="news-new" id="news-new" type="button" hidden aria-live="polite" aria-atomic="true"></button><button class="retry" id="retry" type="button" hidden>다시 불러오기</button></div><div class="news-list" id="news-list" aria-busy="true"><div class="loading-line short"></div><div class="loading-line"></div><div class="loading-line"></div></div><noscript><p>뉴스 목록을 불러오려면 자바스크립트가 필요합니다. <a href="/news/ko/">경제 뉴스 페이지에서 확인하세요.</a></p></noscript><a class="section-link" href="/news/ko/">전체 뉴스 보기 →</a><figure class="news-strip"><img src="/assets/landing/news-editorial.webp" width="1536" height="1024" loading="lazy" decoding="async" alt="방콕의 편집 데스크에서 경제 뉴스와 시장 자료를 살펴보는 장면"><figcaption>뉴스는 원문과 게시 시각을 확인해 읽습니다.</figcaption></figure></section>
+<section class="section" id="news" aria-labelledby="news-title"><div class="sec-head"><h2 id="news-title">최근 경제 뉴스</h2></div><p class="section-intro">금리와 경기, 기업과 정책, 지정학까지. 시장에 연결되는 소식을 원문과 시각으로 확인하세요.</p><div class="news-status"><span class="live" id="news-live-badge">● 자동 수집 · 실시간 헤드라인</span><span id="update-status" role="status">수집 상태 확인 중</span><button class="news-new" id="news-new" type="button" hidden aria-live="polite" aria-atomic="true"></button><button class="retry" id="retry" type="button" hidden>다시 불러오기</button></div><div class="news-list" id="news-list" aria-busy="true"><div class="loading-line short"></div><div class="loading-line"></div><div class="loading-line"></div></div><noscript><p>뉴스 목록을 불러오려면 자바스크립트가 필요합니다. <a href="/news/ko/">경제 뉴스 페이지에서 확인하세요.</a></p></noscript><a class="section-link" href="/news/ko/">전체 뉴스 보기 →</a><figure class="news-strip"><img src="/assets/landing/news-editorial.webp" width="1536" height="1024" loading="lazy" decoding="async" alt="방콕의 편집 데스크에서 경제 뉴스와 시장 자료를 살펴보는 장면"><figcaption>뉴스는 원문과 게시 시각을 확인해 읽습니다.</figcaption></figure></section>
 <section class="kinetic" aria-label="시장을 읽는 방식"><div class="kinetic-inner"><ol class="kinetic-flow"><li class="kinetic-step"><span class="kinetic-copy"><span>뉴스를</span> 읽고</span></li><li class="kinetic-arrow" aria-hidden="true" role="presentation"><span>→</span></li><li class="kinetic-step"><span class="kinetic-copy"><span>관점을</span> 세우고</span></li><li class="kinetic-arrow" aria-hidden="true" role="presentation"><span>→</span></li><li class="kinetic-step"><span class="kinetic-copy"><span>차트로</span> 검증한다</span></li></ol></div></section>
 <section class="section" id="perspectives" aria-labelledby="perspectives-title"><div class="sec-head"><h2 id="perspectives-title">시장 관점</h2></div><p class="section-intro">뉴스와 차트를 어떻게 읽는지, 어떤 조건에서 생각을 바꾸는지. 트레이더로서의 판단을 기록합니다.</p><div class="posts">__POSTS__</div><a class="section-link" href="https://teemobkk.substack.com/s/319" target="_blank" rel="noopener noreferrer">Substack 관점 분석 전체 보기 ↗</a> <a class="section-link" href="/blog/">블로그 글 더 보기 →</a><p class="note">각 글은 작성 당시의 개인적인 관점입니다. 가격과 시나리오는 현재 시점과 다를 수 있습니다.</p></section>
 <section class="section" id="indicators" aria-labelledby="indicators-title"><div class="sec-head"><h2 id="indicators-title">직접 만든 트레이딩뷰 지표</h2></div><p class="section-intro">차트의 구조와 파동을 살펴보는 도구입니다. 공식 트레이딩뷰 페이지에서 무료로 사용할 수 있습니다.</p><div class="indicators">__INDICATORS__</div><a class="section-link" href="/indicators/">지표 전체 보기 →</a><a class="section-link" href="https://kr.tradingview.com/u/TeemoBKK/#published-scripts" target="_blank" rel="noopener noreferrer me">트레이딩뷰 전체 지표 보기 ↗</a><p class="note">파동 카운팅과 목표 구간은 진행 중인 가격에 따라 달라질 수 있습니다. 사용 조건과 설정은 각 지표 페이지에서 확인하세요.</p></section>
@@ -461,37 +443,6 @@ __HEADER__
 </main>
 __FOOTER__
 
-<script>
-(function(){
-'use strict';
-var root=document.documentElement;
-try{
-  if(!root.classList.contains('reveal-enabled'))return;
-  if(!('IntersectionObserver' in window)){root.classList.remove('reveal-enabled');return;}
-  var items=[].slice.call(document.querySelectorAll('.section,.about'));
-  if(!items.length){root.classList.remove('reveal-enabled');return;}
-  var observer=new IntersectionObserver(function(entries){
-    entries.forEach(function(entry){
-      if(!entry.isIntersecting)return;
-      entry.target.classList.add('is-visible');
-      observer.unobserve(entry.target);
-    });
-  },{threshold:.08,rootMargin:'0px 0px -8% 0px'});
-  items.forEach(function(item){observer.observe(item);});
-  var query=window.matchMedia?window.matchMedia('(prefers-reduced-motion: reduce)'):null;
-  function stopReveal(){
-    if(!query||!query.matches)return;
-    observer.disconnect();
-    root.classList.remove('reveal-enabled');
-    items.forEach(function(item){item.classList.add('is-visible');});
-  }
-  if(query){
-    if(query.addEventListener)query.addEventListener('change',stopReveal);
-    else if(query.addListener)query.addListener(stopReveal);
-  }
-}catch(error){root.classList.remove('reveal-enabled');}
-})();
-</script>
 <script>
 (function(){
 'use strict';
@@ -506,7 +457,8 @@ function safeLink(value){try{const u=new URL(value);return ['http:','https:'].in
 function newsroomHref(article){const id=String(article&&article.article_id||'');return /^[a-f0-9]{64}$/.test(id)?'/thai/newsroom/'+id+'/?presentation=root':'';}
 async function ensureNewsroomIds(articles){if(!Array.isArray(articles)||!window.crypto||!crypto.subtle)return articles||[];await Promise.all(articles.map(async article=>{if(!article||/^[a-f0-9]{64}$/.test(String(article.article_id||'')))return;const link=String(article.link||'');if(!link)return;try{const digest=await crypto.subtle.digest('SHA-256',new TextEncoder().encode(link));article.article_id=Array.from(new Uint8Array(digest),byte=>byte.toString(16).padStart(2,'0')).join('');}catch(e){}}));return articles;}
 function relevant(a){if(a.category&&a.category!=='일반')return true;return /금리|금값|금 가격|금 선물|은값|원유|유가|물가|고용|실업|관세|중앙은행|연준|증시|주식|채권|환율|달러|실적|비트코인|암호화폐|가상자산|이더리움|인플레|경기|\b(?:stocks?|equities|bonds?|yields?|gold|silver|oil|crude|inflation|payrolls|tariffs?|fed|fomc|gdp|cpi|pce|earnings|bitcoin|crypto|ethereum|etf|forex|rates?|central bank)\b/i.test(String(a.title||''));}
-function selectNews(articles){const seen=new Set();return articles.filter(a=>{if(a.region!=='글로벌'||!relevant(a))return false;const title=cleanTitle(a.title);const key=title.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');const date=Date.parse(a.published_at);if(key.length<8||!safeLink(a.link)||!Number.isFinite(date)||date>Date.now()+60000||Date.now()-date>86400000||seen.has(key))return false;seen.add(key);return true;}).sort((a,b)=>Date.parse(b.published_at)-Date.parse(a.published_at)).slice(0,8);}
+function isKoreanArticle(a){return Boolean(String(a&&a.title_ko||'').trim())||/[\uAC00-\uD7AF]/.test(cleanTitle(a&&a.title));}
+function selectNews(articles){const seen=new Set();return articles.filter(a=>{if(a.region!=='글로벌'||!relevant(a))return false;const title=cleanTitle(a.title);const key=title.normalize('NFKC').toLowerCase().replace(/[^\p{L}\p{N}]/gu,'');const date=Date.parse(a.published_at);if(key.length<8||!safeLink(a.link)||!Number.isFinite(date)||date>Date.now()+60000||Date.now()-date>86400000||seen.has(key))return false;seen.add(key);return true;}).sort((a,b)=>{const koDiff=Number(isKoreanArticle(b))-Number(isKoreanArticle(a));return koDiff||(Date.parse(b.published_at)-Date.parse(a.published_at));}).slice(0,8);}
 function hostOf(u){try{const h=new URL(u).hostname.toLowerCase().replace(/^www[.]/,'');return h}catch(e){return ''}}
 function srcLabel(a){if(!a.original_link)return a.source||'';return String(a.original_source||'').trim()||hostOf(a.original_link)||a.source||''}
 function esc(s){return String(s).replace(/[&<>"]/g,function(c){return {'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;'}[c];});}
@@ -631,18 +583,19 @@ def _render_post_cards(posts) -> str:
         fields["visible_date"] = escape(theme.display_date(str(post.get("date", ""))))
         fields["image_html"] = _substack_image_html(post)
         fields["link_attrs"] = _substack_link_attrs(post)
+        is_substack = str(post.get("url") or "").startswith("https://teemobkk.substack.com/")
+        fields["read_label"] = "Substack 원문 읽기 ↗" if is_substack else "관점 글 읽기 →"
         cards.append(
             '<article class="post">{image_html}<h3><a href="{url}"{link_attrs}>{title}</a></h3>'
             '<time datetime="{date}">{visible_date}</time>'
-            '<p>{summary}</p><a class="read" href="{url}" target="_blank" '
-            'rel="noopener noreferrer">Substack 원문 읽기 ↗</a></article>'.format(**fields)
+            '<p>{summary}</p><a class="read" href="{url}"{link_attrs}>{read_label}</a></article>'.format(**fields)
         )
     return "".join(cards)
 
 
 SUBSTACK_CARD_CSS = (
     ".substack-post-image{display:block;width:100%;aspect-ratio:16/9;"
-    "object-fit:cover;margin:0 0 14px;background:var(--surface2)}"
+    "max-height:240px;object-fit:cover;border-radius:4px;margin:0 0 14px;background:var(--surface2)}"
 )
 
 

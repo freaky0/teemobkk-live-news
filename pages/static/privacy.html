@@ -3,49 +3,202 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
+<meta name="theme-color" content="#f0f0ee">
 <meta name="color-scheme" content="light dark">
-<meta name="description" content="TeemoBKK가 처리하는 브라우저 저장 정보, 접속 로그, 운영자 로그인 및 향후 Google 광고·분석 서비스에 관한 개인정보 안내입니다.">
+<meta name="description" content="TeemoBKK가 처리하는 브라우저 저장 정보, 접속 로그, 통합 계정 및 향후 광고·분석 서비스에 관한 개인정보 처리방침입니다.">
 <link rel="canonical" href="https://teemobkk.io/privacy/">
 <link rel="alternate" hreflang="ko" href="https://teemobkk.io/privacy/">
 <link rel="alternate" hreflang="en" href="https://teemobkk.io/privacy/en/">
 <title>개인정보 처리방침 | TeemoBKK</title>
-<script>(function(){try{var t=localStorage.getItem('tbn-theme');if(t==='light'||t==='dark')document.documentElement.dataset.theme=t}catch(e){}})();</script>
+<link rel="stylesheet" href="/assets/landing/mexc-ticker.css">
+<script>(function(){try{var t=localStorage.getItem("tbn-theme");if(t==="dark"||t==="light")document.documentElement.setAttribute("data-theme",t)}catch(e){}})();</script>
 <style>
-:root{color-scheme:light;--bg:#f8f9f8;--surface:#fff;--text:#192422;--muted:#52625e;--line:#d7dfdc;--accent:#08645d}
-*{box-sizing:border-box}body{margin:0;background:var(--bg);color:var(--text);font:16px/1.75 "Apple SD Gothic Neo","Malgun Gothic","Noto Sans KR",system-ui,sans-serif}
-a{color:var(--accent);text-underline-offset:3px}.top{border-bottom:1px solid var(--line);background:var(--bg)}.topin,.content{width:min(100% - 32px,760px);margin:auto}.topin{min-height:68px;display:flex;align-items:center;justify-content:space-between;gap:16px}.brand{font-size:14px;font-weight:800;letter-spacing:-.03em;color:var(--text);text-decoration:none}.langs{display:flex;gap:14px;font-size:13px}.content{padding:36px 0 64px}h1{font-size:clamp(28px,5vw,38px);line-height:1.25;letter-spacing:-.05em;margin:0 0 10px}h2{font-size:20px;line-height:1.4;letter-spacing:-.03em;margin:34px 0 8px}p,ul{margin:10px 0;color:var(--text)}li{margin:6px 0}.muted,.updated{color:var(--muted);font-size:13px}.notice{padding:14px 16px;background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--accent);font-size:14px}.footer{border-top:1px solid var(--line);padding:18px 0;color:var(--muted);font-size:13px}
-@media(prefers-color-scheme:dark){:root{color-scheme:dark;--bg:#151c1b;--surface:#1e2927;--text:#edf3f0;--muted:#b1c2bc;--line:#3c4e48;--accent:#89d7cb}}
-html[data-theme="dark"]{color-scheme:dark;--bg:#151c1b;--surface:#1e2927;--text:#edf3f0;--muted:#b1c2bc;--line:#3c4e48;--accent:#89d7cb}
-html[data-theme="light"]{color-scheme:light;--bg:#f8f9f8;--surface:#fff;--text:#192422;--muted:#52625e;--line:#d7dfdc;--accent:#08645d}
+@font-face{font-family:"Wanted Sans Variable";src:url("/thai/static/assets/WantedSansVariable.woff2") format("woff2");font-weight:100 900;font-style:normal;font-display:swap}
+:root{color-scheme:light;--bg:#f0f0ee;--surface:#f7f7f6;--surface2:#e5e5e3;--text:#12211c;--muted:#3f4b44;--dim:#5b5f5d;--line:#d1d1ce;--ink:#171b19;--ink-2:#222825;--accent:#0f7a52;--accent-bright:#3ecf8e;--accent-dim:rgba(15,122,82,.10);--content:1180px;--radius:6px;--sans:"Wanted Sans Variable",system-ui,-apple-system,"Segoe UI","Malgun Gothic","Apple SD Gothic Neo","Noto Sans KR",sans-serif}
+[data-theme=dark]{color-scheme:dark;--bg:#111513;--surface:#191f1b;--surface2:#242b26;--text:#eef3ec;--muted:#c3cec4;--dim:#9faca2;--line:#343d37;--ink:#101412;--ink-2:#1a211d;--accent:#46d69b;--accent-bright:#5ee6ae;--accent-dim:rgba(70,214,155,.14)}
+*{box-sizing:border-box}
+html{scroll-padding-top:calc(var(--market-ticker-height,38px) + 92px)}
+body{margin:0;background:var(--bg);color:var(--text);font:16px/1.78 var(--sans);word-break:keep-all;-webkit-font-smoothing:antialiased}
+a{color:var(--accent);text-underline-offset:3px}
+button{font:inherit;cursor:pointer}
+a:focus-visible,button:focus-visible{outline:2px solid var(--accent);outline-offset:3px}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+.skip{position:fixed;left:16px;top:16px;z-index:60;transform:translateY(-160%);padding:11px 16px;border-radius:2px;background:var(--accent);color:#ffffff;font:650 14px/1.4 var(--sans);text-decoration:none;transition:transform .15s ease}
+.skip:focus,.skip:focus-visible{transform:none}
+.top{--bg:#ffffff;--top-fg:#12211c;--top-muted:#3f4b44;--top-pill:rgba(18,33,28,.06);--top-pill-hover:rgba(15,122,82,.12);--top-border:var(--line,#d1d1ce);--top-accent:var(--accent,#0f7a52);position:sticky;top:var(--market-ticker-height,38px);z-index:30;background:var(--bg);background:color-mix(in srgb,var(--bg) 94%,transparent);backdrop-filter:blur(10px);border-bottom:1px solid var(--top-border);color:var(--top-fg)}
+html[data-theme=dark] .top{--bg:var(--ink,#101412);--top-fg:#f2f2f1;--top-muted:rgba(242,242,241,.76);--top-pill:rgba(242,242,241,.08);--top-pill-hover:rgba(70,214,155,.16);--top-border:rgba(238,243,236,.12);--top-accent:var(--accent-bright,#5ee6ae)}
+.nav.wrap{max-width:var(--content,1180px);margin-inline:auto;padding:0 clamp(16px,4vw,40px);min-height:64px;display:flex;align-items:center;gap:clamp(12px,2vw,24px);position:relative}
+.top a.brand{display:inline-flex;align-items:center;flex:0 0 auto;color:var(--top-fg);white-space:nowrap;text-decoration:none}
+.top .brand-word{font-size:20px;font-weight:800;letter-spacing:-.04em;color:inherit}
+.top a.brand:hover{color:var(--top-accent)}
+.nav-drawer{display:flex;align-items:center;gap:clamp(12px,1.8vw,22px);flex:1 1 auto;min-width:0}
+.primary-nav{display:flex;align-items:center;gap:clamp(12px,1.8vw,24px);flex:1 1 auto;min-width:0}
+.primary-nav a{display:inline-flex;align-items:center;min-height:44px;font-size:14px;font-weight:550;color:var(--top-muted);white-space:nowrap;text-decoration:none}
+.primary-nav a:hover{color:var(--top-fg)}
+.nav-actions{display:flex;align-items:center;gap:8px;flex:0 0 auto;margin-left:auto}
+.site-switch{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 12px;border:1px solid var(--top-border);border-radius:6px;background:var(--top-pill);font-size:13.5px;font-weight:600;color:var(--top-fg);white-space:nowrap;text-decoration:none}
+.site-switch-short{display:none}
+.site-switch:hover{background:var(--top-pill-hover);border-color:var(--top-accent);color:var(--top-accent)}
+.account-link{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;min-height:36px;padding:0 12px;border:1px solid var(--top-border);border-radius:6px;color:var(--top-fg);font-size:13.5px;font-weight:650;white-space:nowrap;text-decoration:none}
+.account-link:hover{border-color:var(--top-accent);color:var(--top-accent)}
+.theme-toggle{flex:0 0 auto;display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:36px;padding:6px 12px;border-radius:6px;border:1px solid var(--top-border);background:var(--top-pill);color:var(--top-fg);font-size:13.5px;font-weight:600;white-space:nowrap;cursor:pointer}
+.theme-toggle .theme-icon{font-size:15px;line-height:1}
+.theme-toggle:hover{background:var(--top-pill-hover);border-color:var(--top-accent);color:var(--top-accent)}
+.nav-menu-btn{display:none;flex:0 0 auto;align-items:center;justify-content:center;width:38px;height:38px;padding:0;border-radius:6px;border:1px solid var(--top-border);background:var(--top-pill);color:var(--top-fg);font-size:18px;line-height:1;cursor:pointer}
+@media(max-width:860px){
+ .nav.wrap{flex-wrap:nowrap;justify-content:space-between;min-height:56px;height:56px;padding:0 14px;gap:8px}
+ .top .brand-word{font-size:18px}
+ .nav-actions{gap:6px}
+ .site-switch{min-height:36px;padding:0 10px;font-size:13px}
+ .site-switch-full{display:none}
+ .site-switch-short{display:inline}
+ .theme-toggle{width:38px;min-width:38px;height:38px;min-height:38px;padding:0;gap:0;font-size:0;line-height:0}
+ .theme-toggle .theme-icon{font-size:17px;line-height:1}
+ .nav-menu-btn{display:inline-flex}
+ .nav-drawer{display:none;position:absolute;top:100%;left:0;right:0;z-index:40;flex-direction:column;align-items:stretch;gap:10px;padding:12px 16px 16px;background:var(--bg);border-bottom:1px solid var(--top-border);box-shadow:0 14px 32px rgba(0,0,0,.16)}
+ .top.nav-open .nav-drawer{display:flex}
+ .primary-nav{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:4px 10px;width:100%}
+ .primary-nav a{min-height:44px;padding:0 10px;border-radius:6px;font-size:15px}
+ .account-link{width:100%;min-height:44px;font-size:14.5px;font-weight:700}
+}
+.content{width:min(100% - 36px,820px);margin:auto;padding:40px 0 80px}
+.doc-head{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:12px;margin-bottom:10px}
+.langs{display:inline-flex;align-items:center;gap:6px;font-size:13px;white-space:nowrap}
+.langs b,.langs a{display:inline-flex;align-items:center;justify-content:center;min-height:34px;padding:4px 12px;border:1px solid var(--line);border-radius:999px;text-decoration:none;white-space:nowrap}
+.langs b{border-color:var(--accent);color:var(--accent);font-weight:700}
+.langs a{color:var(--muted)}
+.langs a:hover{border-color:var(--accent);color:var(--accent)}
+h1{font-size:clamp(28px,5vw,42px);line-height:1.2;letter-spacing:-.04em;margin:0}
+h2{font-size:21px;line-height:1.4;letter-spacing:-.025em;margin:34px 0 10px}
+p,ul{margin:10px 0;color:var(--text)}
+li{margin:7px 0}
+.updated{color:var(--muted);font-size:13.5px;margin:0 0 18px}
+.notice{padding:15px 18px;background:var(--surface);border:1px solid var(--line);border-left:3px solid var(--accent);border-radius:var(--radius);font-size:14.5px;line-height:1.7;margin:16px 0}
+.page-back{display:inline-flex;align-items:center;min-height:44px;margin-top:28px;color:var(--accent);font:600 14px/1.5 var(--sans);text-decoration:none}
+.page-back:hover{text-decoration:underline;text-underline-offset:4px}
+.footer{background:var(--ink,#171b19);color:rgba(242,242,241,.74);font-size:13.5px;padding:44px 0 38px;border:0}
+.footer .wrap{max-width:var(--content,1180px);margin-inline:auto;padding-inline:clamp(20px,4vw,40px)}
+.footer-grid{display:flex;flex-wrap:wrap;justify-content:space-between;gap:22px 40px}
+.fbrand{display:inline-block;font-size:20px;font-weight:800;letter-spacing:-.04em;color:#f2f2f1;text-decoration:none}
+.fbrand:hover{color:var(--accent-bright,#3ecf8e)}
+.footer-nav{display:flex;flex-wrap:wrap;gap:4px 22px}
+.footer-nav a{display:inline-flex;align-items:center;min-height:40px;color:rgba(242,242,241,.82);text-decoration:none}
+.footer-nav a:hover{color:var(--accent-bright,#3ecf8e)}
+.footer > .wrap > p{margin:20px 0 0;max-width:64ch;font-size:13.5px;line-height:1.8;color:rgba(242,242,241,.76)}
+.footer-links{display:flex;flex-wrap:wrap;gap:10px 20px;margin-top:16px;font-size:13.5px}
+.footer-links a{display:inline-flex;align-items:center;min-height:36px;color:rgba(242,242,241,.82);text-decoration:underline;text-underline-offset:3px}
+.footer-links a:hover{color:var(--accent-bright,#3ecf8e)}
+.donate-dialog{width:min(440px,calc(100% - 24px));border:0;border-radius:var(--radius);background:var(--surface);color:var(--text);padding:0;box-shadow:0 24px 80px rgba(0,0,0,.28)}
+.donate-dialog::backdrop{background:rgba(16,20,18,.55)}
+.dialog-head{display:flex;align-items:center;justify-content:space-between;gap:12px;padding:18px 20px 0}
+.dialog-head p{margin:0;font-weight:750}
+.dialog-head button{min-height:36px;padding:0 10px;border:0;border-radius:2px;background:var(--surface2);color:var(--text);font-size:13.5px}
+.donate-body{display:grid;gap:16px;padding:18px 20px 20px}
+.donate-qr{width:100%;max-width:280px;aspect-ratio:1;object-fit:contain;background:#ffffff;border-radius:4px;display:block;margin:0 auto}
+.donate-bank{display:flex;justify-content:space-between;gap:12px;padding:12px 14px;border:0;border-radius:2px;background:var(--surface2)}
+.donate-bank p{margin:0}
+.donate-bank-name{margin:0 0 2px;font-size:13px;color:var(--muted)}
 </style>
 </head>
 <body>
-<header class="top"><div class="topin"><a class="brand" href="/">TeemoBKK</a><nav class="langs" aria-label="Language"><b>한국어</b><a href="/privacy/en/" lang="en">English</a></nav></div></header>
-<main class="content">
-<h1>개인정보 처리방침</h1>
-<p class="updated">마지막 확인: 2026년 9월 25일 · 운영자: Keith S. Jun (TeemoBKK) · 문의: <a href="mailto:admin@teemobkk.io">admin@teemobkk.io</a></p>
-<p>이 안내는 TeemoBKK 웹사이트에서 처리하는 정보와 이용자가 선택할 수 있는 방법을 설명합니다. 광고·분석 서비스가 실제로 추가되면 적용 시점에 맞춰 이 방침과 동의 절차를 다시 확인합니다.</p>
+<a class="skip" href="#main">본문으로 건너뛰기</a>
+<div class="ticker" id="ticker" role="region" aria-label="암호화폐와 주요 지수 시세">
+ <div class="ticker-state" id="ticker-state" data-state="connecting" title="MEXC 연결 상태"><span class="dot" aria-hidden="true"></span><span id="ticker-state-text" role="status" aria-live="polite">MEXC 연결 중</span><span class="ticker-age" id="ticker-age"></span></div>
+ <div class="ticker-viewport"><div class="ticker-inner" id="ticker-inner"></div></div>
+</div>
+<header class="top">
+ <div class="wrap nav">
+  <a class="brand" href="/"><span class="brand-word">TeemoBKK</span></a>
+  <div class="nav-drawer" id="root-nav-drawer">
+   <nav class="primary-nav" aria-label="주요 섹션">
+    <a href="/news/ko/">뉴스</a>
+    <a href="/perspectives/">관점</a>
+    <a href="/blog/">블로그</a>
+    <a href="/indicators/">지표</a>
+    <a href="/tradingtalk/">트레이딩 톡</a>
+    <a href="/lab/">지표 연구</a>
+   </nav>
+   <a class="account-link" href="/thai/accounts/login/?next=/privacy/" title="태국 교민 사이트와 같은 계정으로 로그인">로그인</a>
+  </div>
+  <div class="nav-actions">
+   <a class="site-switch" href="/thai/" title="별도 사이트로 이동"><span class="site-switch-full">태국 뉴스 ↗</span><span class="site-switch-short" aria-hidden="true">태국 ↗</span></a>
+   <button class="theme-toggle" id="landing-theme-toggle" type="button" aria-label="다크 모드 켜기" aria-pressed="false"><span class="theme-icon" aria-hidden="true">&#x263E;</span>다크 모드 켜기</button>
+   <button class="nav-menu-btn" id="root-nav-toggle" type="button" aria-label="메뉴 열기" aria-expanded="false" aria-controls="root-nav-drawer"><span class="menu-icon" aria-hidden="true">&#x2630;</span><span class="sr-only">메뉴</span></button>
+  </div>
+ </div>
+</header>
+<script src="/assets/landing/mexc-ticker.js?v=root-account-unread-20261107" defer></script>
+<main class="content" id="main">
+<div class="doc-head">
+ <h1>개인정보 처리방침</h1>
+ <nav class="langs" aria-label="Language"><b aria-current="true">한국어</b><a href="/privacy/en/" lang="en">English</a></nav>
+</div>
+<p class="updated">마지막 확인: 2026년 12월 20일 · 운영자: TeemoBKK (Keith S. Jun) · 문의: <a href="mailto:admin@teemobkk.io">admin@teemobkk.io</a></p>
+<p>이 안내는 TeemoBKK 루트 웹사이트(<code>teemobkk.io</code>)에서 처리하는 정보와 이용자가 선택할 수 있는 방법을 설명합니다. 광고·분석 서비스가 실제로 추가되면 적용 시점에 맞춰 이 방침과 동의 절차를 다시 확인합니다.</p>
+<div class="notice">
+ <strong>태국 교민 커뮤니티(<code>/thai/</code>) 통합 안내:</strong> 회원가입·로그인·게시판·알림 등 커뮤니티 계정에 적용되는 상세 개인정보 처리방침은 <a href="/thai/accounts/policy/privacy/">태국 교민 사이트 개인정보 처리방침</a>에서 함께 확인하실 수 있습니다.
+</div>
 
 <h2>현재 처리하는 정보</h2>
 <ul>
-<li><strong>브라우저 저장 정보:</strong> 선택한 화면 테마와 뉴스 화면의 임시 응답 캐시를 브라우저 저장소에 보관합니다. 이는 주로 화면 설정과 빠른 표시를 위한 것이며, 브라우저 설정에서 사이트 저장 정보를 삭제할 수 있습니다.</li>
+<li><strong>브라우저 저장 정보:</strong> 선택한 화면 테마(<code>tbn-theme</code>)와 뉴스 화면의 임시 응답 캐시를 브라우저 저장소에 보관합니다. 이는 주로 화면 설정과 빠른 표시를 위한 것이며, 브라우저 설정에서 사이트 저장 정보를 삭제할 수 있습니다.</li>
+<li><strong>통합 계정 로그인:</strong> TeemoBKK 루트 사이트와 태국 교민 커뮤니티(<code>/thai/</code>)는 동일한 계정 체계를 사용합니다. 로그인 상태 확인을 위해 브라우저가 동일 출처 세션 쿠키로 계정 상태 API(<code>/thai/api/v1/me/</code>)를 조회할 수 있으며, 계정 정보의 수집·보관·파기 기준은 <a href="/thai/accounts/policy/privacy/">태국 교민 사이트 개인정보 처리방침</a>을 따릅니다.</li>
 <li><strong>뉴스 검색과 필터:</strong> 선택한 기간·분류·검색어는 결과를 제공하기 위해 TeemoBKK의 뉴스 API로 전송됩니다. 검색어가 요청 주소에 포함될 수 있으므로 민감한 개인정보를 검색창에 입력하지 마세요.</li>
-<li><strong>접속 및 보안 기록:</strong> 서비스 운영과 오류·보안 대응을 위해 IP 주소, 요청 경로와 시각, 응답 상태, 브라우저 정보 같은 접속 정보가 서버 기록에 포함될 수 있습니다. 웹 접근 기록은 파일 크기에 따라 순환하며, 현재 설정은 10MiB 파일 5개를 보관합니다. 응용프로그램 기록은 현재 서버 설정에서 최대 7일 보관됩니다. 실제 파일 보관 기간은 접속량에 따라 달라집니다.</li>
-<li><strong>운영자 로그인:</strong> 관리자 기능을 사용할 때만 30일 유효기간의 보안 세션 쿠키를 설정합니다. 이 쿠키는 브라우저 스크립트에서 읽지 못하도록 설정되며, HTTPS에서는 보안 전송 옵션을 적용합니다. 일반 방문자의 페이지 열람에는 이 관리자 쿠키를 설정하지 않습니다.</li>
-<li><strong>외부 서비스:</strong> 차트 미리보기와 뉴스룸에 저장된 기사 대표 이미지는 TradingView 또는 해당 발행사의 이미지 서버에서 불러올 수 있습니다. 이때 브라우저가 외부 서버에 직접 연결되므로 해당 서비스가 자체 개인정보 처리방침에 따라 접속 정보를 처리할 수 있습니다. 뉴스 원문과 시장 관점도 외부 사이트로 연결됩니다.</li>
+<li><strong>접속 및 보안 기록:</strong> 서비스 운영과 오류·보안 대응을 위해 IP 주소, 요청 경로와 시각, 응답 상태, 브라우저 정보 같은 접속 정보가 서버 기록에 포함될 수 있습니다. 웹 접근 기록은 파일 크기에 따라 순환하며, 현재 설정은 10MiB 파일 5개를 보관합니다. 응용프로그램 기록은 현재 서버 설정에서 최대 7일 보관됩니다.</li>
+<li><strong>운영자 로그인:</strong> 관리자 기능을 사용할 때만 30일 유효기간의 보안 세션 쿠키를 설정합니다. 이 쿠키는 브라우저 스크립트에서 읽지 못하도록 설정되며, HTTPS에서는 보안 전송 옵션을 적용합니다. 일반 방문자의 페이지 열람에는 관리자 쿠키를 설정하지 않습니다.</li>
+<li><strong>외부 서비스:</strong> 실시간 시세 티커(MEXC WebSocket·Stooq), 차트 미리보기(TradingView), 기사 대표 이미지 및 원문 링크는 외부 서버로 연결될 수 있으며, 해당 서비스의 자체 개인정보 처리방침이 적용됩니다.</li>
 </ul>
 
 <h2>Google 광고와 분석 서비스</h2>
-<p class="notice">2026년 9월 25일 기준, 공개 페이지에서 Google AdSense와 Google Analytics 4 태그는 확인되지 않았습니다. 운영자는 두 서비스를 도입할 계획이며, 실제 활성화 전에 관련 정보와 동의 설정을 이 방침에 반영할 예정입니다.</p>
-<p>서비스가 활성화되면 Google 및 관련 광고·분석 파트너가 쿠키나 기기 식별자, 페이지 이용 및 광고 측정 정보를 처리할 수 있습니다. 광고 쿠키를 사용하면 본 사이트나 다른 사이트의 이전 방문을 바탕으로 광고가 제공될 수 있습니다. 개인 맞춤 광고 제공 여부와 동의 선택은 해당 지역의 요건과 이용자의 선택에 따릅니다. TeemoBKK는 EEA·영국·스위스에서 개인 맞춤 광고를 제공하기 전에 Google 인증 Privacy &amp; Messaging CMP와 IAB Europe TCF v2.3 요건을 적용할 계획입니다. 현재는 이 CMP가 활성화되어 있지 않으므로 광고 코드도 운영하지 않습니다.</p>
+<p class="notice">현재 공개 페이지에서 Google AdSense와 Google Analytics 4 태그는 활성화되어 있지 않습니다. 운영자는 추후 도입 시 실제 활성화 전에 관련 정보와 동의 설정을 이 방침에 반영할 예정입니다.</p>
+<p>서비스가 활성화되면 Google 및 관련 광고·분석 파트너가 쿠키나 기기 식별자, 페이지 이용 및 광고 측정 정보를 처리할 수 있습니다. 개인 맞춤 광고 제공 여부와 동의 선택은 해당 지역의 요건과 이용자의 선택에 따릅니다. TeemoBKK는 EEA·영국·스위스에서 개인 맞춤 광고를 제공하기 전에 Google 인증 Privacy &amp; Messaging CMP와 IAB Europe TCF v2.3 요건을 적용할 계획입니다.</p>
 <p>Google의 파트너 사이트 데이터 이용은 <a href="https://policies.google.com/technologies/partner-sites?hl=ko" rel="noopener noreferrer">Google의 안내</a>를, 광고 선택은 <a href="https://adssettings.google.com/" rel="noopener noreferrer">Google 광고 설정</a>을 확인하세요.</p>
 
 <h2>정보 이용과 보관</h2>
 <p>접속 정보는 페이지 제공, 서비스 안정성, 보안과 장애 대응에 사용합니다. 브라우저 저장 정보는 이용자 기기에서 설정이나 화면 표시를 돕습니다. 이메일로 문의하면 답변과 요청 처리를 위해 해당 이메일 서비스가 메시지를 처리합니다. 운영에 필요하지 않은 정보는 보관하지 않도록 관리합니다.</p>
 
 <h2>문의와 방침 변경</h2>
-<p>개인정보 처리에 관한 문의나 요청은 <a href="mailto:admin@teemobkk.io">admin@teemobkk.io</a>으로 보내 주세요. 서비스나 관련 법규가 바뀌면 이 페이지를 갱신하고 마지막 확인 날짜를 바꿉니다.</p>
+<p>개인정보 처리에 관한 문의나 요청은 운영자 TeemoBKK(<a href="mailto:admin@teemobkk.io">admin@teemobkk.io</a>)로 보내 주세요. 태국 교민 사이트 관련 방침은 <a href="/thai/accounts/policy/privacy/">태국 교민 사이트 개인정보 처리방침</a>을 참고하세요. 서비스나 관련 법규가 바뀌면 이 페이지를 갱신하고 마지막 확인 날짜를 변경합니다.</p>
+<a class="page-back" href="/">← 홈으로</a>
 </main>
-<footer class="footer"><div class="topin"><a href="/">TeemoBKK 홈</a><span>자동 수집 뉴스와 개인적인 시장 관점을 구분해 제공합니다.</span></div></footer>
+<footer class="footer">
+ <div class="wrap">
+  <div class="footer-grid">
+   <div><a class="fbrand" href="/">TeemoBKK</a></div>
+   <nav class="footer-nav" aria-label="사이트 섹션">
+    <a href="/news/ko/">뉴스</a>
+    <a href="/perspectives/">관점</a>
+    <a href="/blog/">블로그</a>
+    <a href="/indicators/">지표</a>
+    <a href="/tradingtalk/">트레이딩 톡</a>
+    <a href="/lab/">지표 연구</a>
+   </nav>
+  </div>
+  <p>자동 수집 뉴스와 개인적인 시장 관점을 구분해 제공합니다. 운영자: TeemoBKK</p>
+  <nav class="footer-links" aria-label="사이트 정보">
+   <a href="/privacy/">개인정보 처리방침</a>
+   <a href="/thai/accounts/policy/privacy/">태국 사이트 개인정보 처리방침</a>
+   <a class="donate-link" href="#donate">후원하기</a>
+   <a href="/thai/">태국 뉴스 · 별도 사이트 ↗</a>
+  </nav>
+ </div>
+ <dialog class="donate-dialog" id="donate-dialog" aria-labelledby="donate-title">
+  <div class="dialog-head"><p id="donate-title">TeemoBKK 후원</p><button id="close-donate" type="button" aria-label="후원 창 닫기">닫기</button></div>
+  <div class="donate-body">
+   <img class="donate-qr" src="/assets/donate-qr.jpg" alt="PromptPay 후원 QR 코드">
+   <div class="donate-bank"><div><p class="donate-bank-name">Bangkok Bank</p><p><strong id="donate-account">926-0-280236</strong></p></div></div>
+  </div>
+ </dialog>
+</footer>
+<script>
+document.addEventListener("DOMContentLoaded",function(){
+ var r=document.documentElement,b=document.getElementById("landing-theme-toggle");
+ if(b){function update(){var d=r.getAttribute("data-theme")==="dark";var label=d?"라이트 모드로 전환":"다크 모드로 전환";var icon=b.querySelector(".theme-icon");if(icon){icon.textContent=d?"\u2600":"\u263E";var n=icon.nextSibling;if(n&&n.nodeType===3)n.nodeValue=label;else b.appendChild(document.createTextNode(label))}else{b.textContent=label}b.setAttribute("aria-label",label);b.setAttribute("aria-pressed",String(d))}b.addEventListener("click",function(){var t=r.getAttribute("data-theme")==="dark"?"light":"dark";r.setAttribute("data-theme",t);try{localStorage.setItem("tbn-theme",t)}catch(e){}update()});update()}
+ var navBtn=document.getElementById("root-nav-toggle"),topBar=navBtn?navBtn.closest(".top"):null,drawer=document.getElementById("root-nav-drawer");
+ if(navBtn&&topBar){function setNav(open){topBar.classList.toggle("nav-open",open);navBtn.setAttribute("aria-expanded",String(open));navBtn.setAttribute("aria-label",open?"메뉴 닫기":"메뉴 열기");var mi=navBtn.querySelector(".menu-icon");if(mi)mi.textContent=open?"\u2715":"\u2630"}navBtn.addEventListener("click",function(e){e.stopPropagation();setNav(!topBar.classList.contains("nav-open"))});if(drawer)drawer.querySelectorAll("a").forEach(function(a){a.addEventListener("click",function(){setNav(false)})});document.addEventListener("click",function(e){if(topBar.classList.contains("nav-open")&&!topBar.contains(e.target))setNav(false)});document.addEventListener("keydown",function(e){if(e.key==="Escape"&&topBar.classList.contains("nav-open")){setNav(false);navBtn.focus()}})}
+ var dlg=document.getElementById("donate-dialog");
+ if(dlg&&typeof dlg.showModal==="function"){document.querySelectorAll('a[href="#donate"]').forEach(function(a){a.addEventListener("click",function(e){e.preventDefault();if(!dlg.open)dlg.showModal()})});var cb=document.getElementById("close-donate");if(cb)cb.addEventListener("click",function(){if(dlg.open)dlg.close()});dlg.addEventListener("click",function(e){if(e.target===dlg&&dlg.open)dlg.close()})}
+});
+</script>
 </body>
 </html>

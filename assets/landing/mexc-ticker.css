@@ -1,21 +1,30 @@
 :root{--market-ticker-height:38px}
-html{scroll-padding-top:calc(var(--market-ticker-height,38px) + 112px)}
-.ticker{position:sticky;top:0;z-index:31;display:flex;align-items:center;height:38px;overflow:hidden;white-space:nowrap;background:var(--ink-2,#222825);color:rgba(242,242,241,.78);box-sizing:border-box}
-.ticker-state{display:inline-flex;align-items:center;gap:8px;flex:0 0 auto;padding:8px 14px;background:rgba(0,0,0,.14);font:600 13.5px/1.5 var(--sans,system-ui,sans-serif);letter-spacing:0;color:rgba(242,242,241,.82);white-space:nowrap}
-.ticker-state .dot{width:6px;height:6px;flex:0 0 auto;border-radius:50%;background:#e6bd65}
-.ticker-state[data-state=live] .dot{background:var(--accent-bright,#3ecf8e);box-shadow:0 0 0 3px rgba(62,207,142,.16)}
-.ticker-state[data-state=stale] .dot,.ticker-state[data-state=reconnecting] .dot{background:#ff9d9d}
-.ticker-state[data-state=unsupported] .dot{background:rgba(242,242,241,.35)}
-.ticker-age{color:rgba(242,242,241,.58);font-weight:400}
-.ticker-viewport{flex:1 1 auto;min-width:0;overflow:hidden}
-.ticker-inner{display:inline-flex;padding:8px 0;animation:tick 36s linear infinite}
+html{scroll-padding-top:calc(var(--market-ticker-height,38px) + 92px)}
+.ticker{--ticker-bg:#f3f4f2;--ticker-state-bg:#e9ece8;--ticker-border:var(--line,#d1d1ce);--ticker-fg:var(--text,#12211c);--ticker-muted:var(--muted,#3f4b44);--ticker-up:var(--up,#0f7a52);--ticker-dn:var(--down,#b23b3b);position:sticky;top:0;z-index:31;display:flex;align-items:center;height:var(--market-ticker-height,38px);overflow:hidden;white-space:nowrap;background:var(--ticker-bg);color:var(--ticker-muted);border-bottom:1px solid var(--ticker-border);box-sizing:border-box}
+html[data-theme=dark] .ticker{--ticker-bg:var(--ink-2,#1a211d);--ticker-state-bg:#131815;--ticker-border:rgba(238,243,236,.12);--ticker-fg:#f2f2f1;--ticker-muted:rgba(242,242,241,.74);--ticker-up:var(--accent-bright,#5ee6ae);--ticker-dn:#ff8a8a}
+.ticker-state{position:relative;z-index:2;display:inline-flex;align-items:center;gap:8px;flex:0 0 auto;flex-shrink:0;height:100%;padding:0 14px;background:var(--ticker-state-bg);border-right:1px solid var(--ticker-border);font:600 13px/1.4 var(--sans,system-ui,sans-serif);letter-spacing:0;color:var(--ticker-fg);white-space:nowrap}
+.ticker-state .dot{width:6px;height:6px;flex:0 0 auto;border-radius:50%;background:#c9961a}
+.ticker-state[data-state=live] .dot{background:var(--ticker-up);box-shadow:0 0 0 3px rgba(15,122,82,.16)}
+html[data-theme=dark] .ticker-state[data-state=live] .dot{box-shadow:0 0 0 3px rgba(94,230,174,.18)}
+.ticker-state[data-state=stale] .dot,.ticker-state[data-state=reconnecting] .dot{background:var(--ticker-dn)}
+.ticker-state[data-state=unsupported] .dot{background:var(--ticker-muted);opacity:.5}
+.ticker-age{color:var(--ticker-muted);font-weight:400}
+.ticker-viewport{position:relative;z-index:1;flex:1 1 auto;min-width:0;height:100%;display:flex;align-items:center;overflow:hidden;background:var(--ticker-bg)}
+.ticker-inner{display:inline-flex;align-items:center;padding:0 0 0 12px;animation:tick 36s linear infinite}
 .ticker-inner:empty{animation:none}
-.ticker-seq{display:inline-flex}
+.ticker-seq{display:inline-flex;align-items:center}
 .ticker:hover .ticker-inner,.ticker:focus-within .ticker-inner{animation-play-state:paused}
-.tick{display:inline-flex;align-items:center;gap:8px;padding:0 20px;font:13.5px/1.6 var(--sans,system-ui,sans-serif);font-variant-numeric:tabular-nums;color:rgba(242,242,241,.72)}
-.tick b{color:#f2f2f1;font-weight:700}
-.tick .up{color:var(--accent-bright,#3ecf8e)}.tick .dn{color:#ff9d9d}.tick .flat{color:rgba(242,242,241,.65)}
+.tick{display:inline-flex;align-items:center;gap:7px;padding:0 18px;font:13px/1.4 var(--sans,system-ui,sans-serif);font-variant-numeric:tabular-nums;color:var(--ticker-muted)}
+.tick b{color:var(--ticker-fg);font-weight:700}
+.tick .up{color:var(--ticker-up);font-weight:600}.tick .dn{color:var(--ticker-dn);font-weight:600}.tick .flat{color:var(--ticker-muted)}
 @keyframes tick{to{transform:translateX(-50%)}}
-@media(max-width:767px){.ticker-state{padding:7px 10px;font-size:13.5px;gap:6px}.ticker-age{font-size:13.5px}.tick{font-size:13.5px;padding:0 14px}}
-@media(max-width:480px){:root{--market-ticker-height:72px}.ticker{display:block;height:72px}.ticker-state{padding:7px 10px}.ticker-viewport{width:100%}}
+@media(max-width:767px){
+  :root{--market-ticker-height:34px}
+  .ticker{display:flex;align-items:center;height:34px}
+  .ticker-state{padding:0 10px;gap:6px;font-size:12px}
+  #ticker-state-text{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap;border:0}
+  .ticker-state::after{content:"MEXC";font-size:12px;font-weight:700;letter-spacing:.01em;color:var(--ticker-fg)}
+  .ticker-age{display:none}
+  .tick{font-size:12.5px;padding:0 12px;gap:6px}
+}
 @media(prefers-reduced-motion:reduce){.ticker-inner{animation:none!important}}
