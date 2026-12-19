@@ -32,8 +32,10 @@ class BoardTests(TestCase):
         user = get_user_model().objects.create_user(username='writer')
         legacy = Post.objects.create(author=user, title='Legacy question', body='Old content', category='visa')
         response = self.client.get('/community/')
-        for category in ('notice', 'free', 'questions', 'market', 'jobs', 'foodtravel', 'living', 'visa'):
+        for category in ('visa', 'living', 'foodtravel', 'market', 'jobs'):
             self.assertContains(response, f'category={category}')
+        for legacy_category in ('notice', 'free', 'questions'):
+            self.assertEqual(self.client.get(f'/community/?category={legacy_category}').status_code, 200)
         self.assertContains(self.client.get('/community/?category=visa'), legacy.title)
         self.assertEqual(Post.objects.get(pk=legacy.pk).category, 'visa')
 

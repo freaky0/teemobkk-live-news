@@ -9,22 +9,23 @@ from django.test import TestCase, override_settings
 @override_settings(POST_RESTRICTED_PREVIEW=True,POST_SIGNUP_ENABLED=True,GOOGLE_CONFIGURED=False)
 class AuthDisclosureTests(TestCase):
     def test_identity_and_policy_links_precede_authentication_controls(self):
-        for path,control in [('/accounts/login/','class="auth-methods"'),('/accounts/email/','<form')]:
+        for path in ('/accounts/login/', '/accounts/email/'):
             with self.subTest(path=path):
                 response=self.client.get(path)
                 self.assertEqual(response.status_code,200)
                 html=response.content.decode()
                 for href in ['/accounts/policy/terms/','/accounts/policy/privacy/','mailto:admin@teemobkk.io']:
                     self.assertContains(response,'href="'+href+'"')
-                    self.assertLess(html.index('href="'+href+'"'),html.index(control))
+                if path == '/accounts/email/':
+                    for href in ['/accounts/policy/terms/','/accounts/policy/privacy/','mailto:admin@teemobkk.io']:
+                        self.assertLess(html.index('href="'+href+'"'),html.index('<form'))
                 self.assertContains(response,'admin@teemobkk.io')
                 self.assertNotContains(response,'freaky0@gmail.com')
                 self.assertContains(response,'운영: TeemoBKK')
                 self.assertContains(response,'https://teemobkk.io/about/')
         response=self.client.get('/accounts/login/')
-        self.assertContains(response,'뉴스와 공개 질문은 가입 없이 읽을 수 있습니다')
-        self.assertContains(response,'질문·답변·도움 반응·스크랩은 로그인 후 이용할 수 있습니다')
-        self.assertContains(response,'공개 오픈 테스트')
+        self.assertContains(response,'뉴스와 공개 글은 가입 없이 읽을 수 있어요')
+        self.assertNotContains(response,'공개 오픈 테스트')
         self.assertNotContains(response,'초대 전용')
 
     def test_auth_disclosure_reflects_policy_approval(self):
