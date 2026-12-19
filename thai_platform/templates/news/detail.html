@@ -23,7 +23,7 @@
   <meta itemprop="datePublished" content="{{ article.published_at|date:'c' }}">
   <meta itemprop="description" content="{{ summary_preview|striptags|truncatechars:160 }}">
   <meta itemprop="image" content="{% if article.image_url %}{{ article.image_url }}{% else %}{{ share_image_url }}{% endif %}">
-  {% if not article.video_kind and article.image_url %}<img class="news-image news-detail-image" src="{{ article.image_url }}" alt="" decoding="async" referrerpolicy="strict-origin-when-cross-origin">{% endif %}
+  {% if not article.video_kind and article.image_url and not article.hide_thumbnail %}<img class="news-image news-detail-image" src="{{ article.image_url }}" alt="" decoding="async" referrerpolicy="strict-origin-when-cross-origin">{% endif %}
   <div class="news-meta"><span class="tag">{{ article.category|default:'태국 소식' }}</span><time datetime="{{ article.published_at|date:'c' }}">{{ article.published_at|date:'Y.m.d H:i' }} ICT</time></div>
   <h1 itemprop="headline">{{ article.title }}</h1>
   <a class="news-source" href="{{ article.source_url }}" target="_blank" rel="noopener noreferrer">{{ article.source }} · 원문 보기 ↗</a>
@@ -69,4 +69,27 @@
     </form>
   {% else %}<p class="news-comment-login"><a class="btn primary" href="{% url 'member-login' %}?next={{ detail_next_url|urlencode }}">로그인하고 댓글 쓰기</a></p>{% endif %}
 </section>
+{% if related_articles %}
+<section class="news-comments panel news-related" aria-labelledby="news-related-heading">
+  <h2 id="news-related-heading">{% if article.category %}{{ article.category }} 관련 최신 뉴스{% else %}함께 보면 좋은 최신 뉴스{% endif %}</h2>
+  <div class="news-list">
+    {% for related in related_articles %}
+    <article class="news-item">
+      <div class="news-meta"><span class="tag">{{ related.category|default:'태국 소식' }}</span><time datetime="{{ related.published_at|date:'c' }}">{{ related.published_at|date:'m.d H:i' }} ICT</time></div>
+      <h3><a href="{% url 'news-detail' related.id %}{% if root_news_layout %}?presentation=root{% elif economic_news_context and origin_query %}?from={{ origin_query|urlencode }}{% endif %}">{{ related.title }}</a></h3>
+      <span class="meta">{{ related.source }}</span>
+    </article>
+    {% endfor %}
+  </div>
+</section>
+{% endif %}
+<div class="article">
+  <aside class="news-followup" aria-label="커뮤니티 질문 안내">
+    <div>
+      <strong>이 뉴스에 대해 궁금한 점이 있나요?</strong>
+      <p>기사에 없는 태국 생활 정보와 현지 경험은 이웃에게 직접 물어보세요.</p>
+    </div>
+    <a class="btn primary" href="{% url 'post-create' %}?category={{ community_question_category }}">이 주제에 대해 이웃에게 질문하기</a>
+  </aside>
+</div>
 {% endblock %}

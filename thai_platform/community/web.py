@@ -3,7 +3,7 @@ from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
-from django.db.models import Q, Prefetch, Count, Exists, OuterRef, Value, BooleanField
+from django.db.models import Q, Prefetch, Count, Exists, OuterRef, Value, BooleanField, Case, IntegerField, When
 from django.shortcuts import get_object_or_404, redirect, render
 from django.http import Http404, HttpResponse
 from django.db import transaction
@@ -20,14 +20,37 @@ from .post_media import replace_inline_upload_markers, save_post_images
 from . import services
 
 DEFAULT_BOARD_COPY = ("이웃에게 묻고 답하기", "태국 생활의 질문과 경험을 나눕니다.")
+COMMUNITY_PRIMARY_TABS = (
+    ("visa", "비자·체류"),
+    ("living", "집·생활"),
+    ("foodtravel", "맛집·여행"),
+    ("market", "중고거래"),
+    ("jobs", "구인·구직"),
+)
+LIVING_GROUP_CATEGORIES = (
+    *services.LIFE_BOARD_CATEGORIES,
+    Post.Category.QUESTIONS,
+    Post.Category.FREE,
+)
+FOODTRAVEL_GROUP_CATEGORIES = (
+    Post.Category.FOODTRAVEL,
+    Post.Category.TRAVEL,
+)
+LEGACY_TAB_MAP = {
+    Post.Category.HOUSING: Post.Category.LIVING,
+    Post.Category.BANKING: Post.Category.LIVING,
+    Post.Category.QUESTIONS: Post.Category.LIVING,
+    Post.Category.FREE: Post.Category.LIVING,
+    Post.Category.TRAVEL: Post.Category.FOODTRAVEL,
+}
 BOARD_COPY = {
-    "notice": ("공지사항", "서비스 소식과 운영 안내를 확인하세요."),
+    "notice": ("공지", "서비스 소식과 운영 안내를 확인하세요."),
     "free": ("자유게시판", "태국 생활의 일상과 관심사를 이웃과 자유롭게 나눠요."),
     "questions": ("질문/답변", "태국 생활 중 궁금한 점을 묻고 아는 정보를 나눠요."),
-    "market": ("중고게시판", "태국에서 필요한 물건을 사고팔며 이웃과 거래해요."),
-    "jobs": ("구인구직", "태국 현지의 채용과 구직 정보를 나누고 찾아보세요."),
-    "foodtravel": ("맛집/여행지", "직접 다녀온 맛집과 여행지를 소개하고 후기를 나눠요."),
-    "living": ("생활 질문", "주거와 일상에서 마주친 궁금한 점을 묻고 답해요."),
+    "market": ("중고거래", "태국에서 필요한 물건을 사고팔며 이웃과 거래해요."),
+    "jobs": ("구인·구직", "태국 현지의 채용과 구직 정보를 나누고 찾아보세요."),
+    "foodtravel": ("맛집·여행", "직접 다녀온 맛집과 여행지를 소개하고 후기를 나눠요."),
+    "living": ("집·생활", "집, 통신, 은행 등 태국 생활에서 마주친 궁금한 점을 묻고 나눠요."),
     "visa": ("비자·체류", "비자와 체류 관련 경험과 정보를 함께 나눠요."),
     "travel": ("교통·여행", "태국의 이동과 여행에 필요한 정보를 나눠요."),
 }
@@ -83,12 +106,20 @@ def back_url(request):
     return reverse("post-list")
 
 def home(request):
-    from . import news
-    question_posts = published(request.user).filter(category__in=RESOLUTION_CATEGORIES)
-    posts = question_posts.order_by('-created_at', '-pk')[:4]
-    helpful_posts = question_posts.filter(helpful_count__gt=0).order_by(
+    from . import news, news_views
+    all_posts = published(request.user)
+    recent_priority = Case(
+        When(category__in=RESOLUTION_CATEGORIES, then=Value(0)),
+        When(category=Post.Category.NOTICE, then=Value(2)),
+        default=Value(1),
+        output_field=IntegerField(),
+    )
+    posts = all_posts.annotate(_home_priority=recent_priority).order_by(
+        '_home_priority', '-created_at', '-pk'
+    )[:5]
+    helpful_posts = all_posts.filter(helpful_count__gt=0).order_by(
         '-helpful_count', '-created_at', '-pk'
-    )[:4]
+    )[:5]
     feed_mode = 'helpful' if request.GET.get('feed') == 'helpful' else 'recent'
     context = {
         "posts": posts,
@@ -111,7 +142,7 @@ def home(request):
                 'saved_posts': saved_posts.select_related('author')[:3],
             }
     try:
-        context["news_page"] = news.list_articles(page_size=5)
+        context["news_page"] = news_views.decorate_news_page(news.list_articles(page_size=5))
     except news.NewsUnavailable:
         context["news_error"] = "뉴스를 불러오지 못했습니다. 잠시 후 다시 확인해 주세요."
     return render_seo(
@@ -130,20 +161,32 @@ def board_shortcut(request, category):
 
 
 def post_list(request):
-    qs = published(request.user)
+    base_qs = published(request.user)
+    qs = base_qs
     resolution = request.GET.get('resolution', '')
     q = request.GET.get("q", "").strip()[:200]
     region, category = request.GET.get("region", ""), request.GET.get("category", "")
     requested_category = category
+    region_names = dict(REGIONS)
     if q:
         qs = services.search_posts(qs, q)
-    if region in dict(REGIONS):
+    if region in region_names:
         qs = qs.filter(region__in=[region, "common"])
+    else:
+        region = ""
+    active_tab = ""
     if category in services.LIFE_BOARD_CATEGORIES:
-        qs = qs.filter(category__in=services.LIFE_BOARD_CATEGORIES)
+        qs = qs.filter(category__in=LIVING_GROUP_CATEGORIES)
         category = Post.Category.LIVING
+        active_tab = Post.Category.LIVING
+    elif category == Post.Category.FOODTRAVEL:
+        qs = qs.filter(category__in=FOODTRAVEL_GROUP_CATEGORIES)
+        active_tab = Post.Category.FOODTRAVEL
     elif category in dict(CATEGORIES):
         qs = qs.filter(category=category)
+        active_tab = LEGACY_TAB_MAP.get(category, category)
+    else:
+        category = ""
     can_filter_resolution = not category or category in RESOLUTION_CATEGORIES
     if can_filter_resolution and resolution in Post.Resolution.values:
         if not category:
@@ -156,11 +199,34 @@ def post_list(request):
     )
     board_categories = BoardCategory.objects.filter(board=category)
     board_category = request.GET.get('board_category', '')
+    selected_board_category_name = ""
     if board_category:
-        if board_category.isascii() and board_category.isdigit() and len(board_category) <= 18 and board_categories.filter(pk=board_category).exists():
+        matched_board_category = (
+            board_categories.filter(pk=board_category).first()
+            if board_category.isascii() and board_category.isdigit() and len(board_category) <= 18
+            else None
+        )
+        if matched_board_category is not None:
             qs = qs.filter(board_category_id=board_category)
+            selected_board_category_name = matched_board_category.name
         else:
             qs = qs.none()
+    has_notices = (
+        category == Post.Category.NOTICE
+        or bool(getattr(request.user, "is_staff", False))
+        or base_qs.filter(category=Post.Category.NOTICE).exists()
+    )
+    board_tabs = list(COMMUNITY_PRIMARY_TABS)
+    if has_notices:
+        board_tabs.append((Post.Category.NOTICE, "공지"))
+    filter_parts = []
+    if region:
+        filter_parts.append(region_names[region])
+    if selected_board_category_name:
+        filter_parts.append(selected_board_category_name)
+    if resolution:
+        filter_parts.append(dict(Post.Resolution.choices)[resolution])
+    has_extra_filters = bool(region or board_category or resolution)
     qs = with_post_images(qs)
     pagination = Paginator(qs, 20).get_page(request.GET.get("page"))
     keep = request.GET.copy()
@@ -171,7 +237,28 @@ def post_list(request):
     return render_seo(
         request,
         "community/list.html",
-        {"resolution": resolution, "can_filter_resolution": can_filter_resolution, "is_question_board": is_question_board, "resolutions": Post.Resolution.choices, "page_obj": pagination, "q": q, "region": region, "category": category, "board_categories": board_categories, "board_category": board_category, "regions": REGIONS, "categories": CATEGORIES, "board_title": board_title, "board_description": board_description, "list_query": "?" + request.GET.urlencode(), "filter_query": keep.urlencode()},
+        {
+            "resolution": resolution,
+            "can_filter_resolution": can_filter_resolution,
+            "is_question_board": is_question_board,
+            "resolutions": Post.Resolution.choices,
+            "page_obj": pagination,
+            "q": q,
+            "region": region,
+            "category": category,
+            "active_tab": active_tab,
+            "board_tabs": board_tabs,
+            "board_categories": board_categories,
+            "board_category": board_category,
+            "has_extra_filters": has_extra_filters,
+            "filter_summary": " · ".join(filter_parts),
+            "regions": REGIONS,
+            "categories": CATEGORIES,
+            "board_title": board_title,
+            "board_description": board_description,
+            "list_query": "?" + request.GET.urlencode(),
+            "filter_query": keep.urlencode(),
+        },
         title="태국 교민 커뮤니티 | TeemoBKK POST",
         description=board_description,
     )
