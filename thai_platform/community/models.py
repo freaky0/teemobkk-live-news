@@ -236,6 +236,28 @@ class NewsComment(Timestamped):
         ordering = ['created_at', 'pk']
 
 
+class HiddenNewsArticle(Timestamped):
+    """Newsroom articles hidden by a Thai platform operator without mutating the read-only news DB."""
+
+    article_id = models.CharField(max_length=64, unique=True)
+    title = models.CharField(max_length=300, blank=True, default='')
+    source = models.CharField(max_length=120, blank=True, default='')
+    source_url = models.CharField(max_length=2048, blank=True, default='')
+    hidden_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL,
+        null=True,
+        blank=True,
+        on_delete=models.SET_NULL,
+        related_name='hidden_news_articles',
+    )
+
+    class Meta:
+        ordering = ['-created_at', '-pk']
+
+    def __str__(self):
+        return self.title or self.article_id
+
+
 class Bookmark(Timestamped):
     user = models.ForeignKey(settings.AUTH_USER_MODEL, on_delete=models.CASCADE)
     post = models.ForeignKey(Post, on_delete=models.CASCADE, related_name='bookmarks')

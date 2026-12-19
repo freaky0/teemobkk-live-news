@@ -429,3 +429,70 @@ CREATE TABLE settings(name TEXT PRIMARY KEY,value TEXT);''')
         self.sql('INSERT INTO hidden_links VALUES (?)',(link,))
         self.assertEqual(self.client.post('/newsroom/'+ident+'/comments/',{'body':'이 뉴스는 공개 대상이 아니므로 댓글이 저장되면 안 됩니다.'}).status_code,404)
         self.assertEqual(NewsComment.objects.count(),0)
+
+    def test_operator_can_hide_and_restore_news_article(self):
+        from django.contrib.auth import get_user_model
+        from django.test import Client
+        from .models import AuditEvent, HiddenNewsArticle
+
+        User = get_user_model()
+        staff = User.objects.create_user(username='news-operator', is_staff=True)
+        member = User.objects.create_user(username='news-member')
+        inactive_staff = User.objects.create_user(username='news-inactive-staff', is_staff=True, is_active=False)
+
+        link = self.add('operator-hide-target', title_ko='운영자 숨김 테스트 기사')
+        ident = sha256(link.encode()).hexdigest()
+        global_link = self.add('operator-hide-global', region='글로벌', title_ko='운영자 숨김 글로벌 기사')
+        global_ident = sha256(global_link.encode()).hexdigest()
+
+        for user in (None, member, inactive_staff):
+            if user:
+                self.client.force_login(user)
+            else:
+                self.client.logout()
+            self.assertNotContains(self.client.get('/newsroom/'), '숨긴 기사 관리')
+            self.assertNotContains(self.client.get(f'/newsroom/{ident}/'), '기사 삭제(숨김)')
+            self.assertEqual(self.client.get('/newsroom/operator/hidden/').status_code, 403)
+            self.assertEqual(self.client.post(f'/newsroom/{ident}/operator/', {'action': 'hide'}).status_code, 403)
+            self.assertEqual(self.client.post(f'/newsroom/{ident}/operator/', {'action': 'restore'}).status_code, 403)
+
+        self.client.force_login(staff)
+        self.assertContains(self.client.get('/newsroom/'), '숨긴 기사 관리')
+        self.assertContains(self.client.get(f'/newsroom/{ident}/'), '기사 삭제(숨김)')
+        self.assertContains(self.client.get(f'/newsroom/{ident}/'), '숨긴 기사 관리')
+
+        hide_response = self.client.post(f'/newsroom/{ident}/operator/', {'action': 'hide'})
+        self.assertRedirects(hide_response, '/newsroom/', fetch_redirect_response=False)
+        self.assertTrue(HiddenNewsArticle.objects.filter(article_id=ident, hidden_by=staff).exists())
+        self.assertTrue(AuditEvent.objects.filter(actor=staff, action='news.hide', target_type='newsarticle', target_id=ident).exists())
+
+        self.assertNotContains(self.client.get('/'), '운영자 숨김 테스트 기사')
+        self.assertNotContains(self.client.get('/newsroom/'), '운영자 숨김 테스트 기사')
+        self.assertNotContains(self.client.get('/api/v1/news/'), '운영자 숨김 테스트 기사')
+        self.assertEqual(self.client.get(f'/newsroom/{ident}/').status_code, 404)
+        self.assertEqual(self.client.get(f'/api/v1/news/{ident}/').status_code, 404)
+        self.assertEqual(news.sitemap_article_count(), 0)
+        self.assertEqual(news.sitemap_articles(), [])
+        self.assertEqual(
+            self.client.post(f'/newsroom/{ident}/comments/', {'body': '숨겨진 기사에는 댓글이 달리면 안 됩니다.'}).status_code,
+            404,
+        )
+        self.assertContains(self.client.get('/newsroom/operator/hidden/'), '운영자 숨김 테스트 기사')
+
+        global_hide = self.client.post(f'/newsroom/{global_ident}/operator/?from=%3Ffeed%3Dglobal', {'action': 'hide'})
+        self.assertRedirects(global_hide, '/economic-news/', fetch_redirect_response=False)
+        self.assertEqual(self.client.get(f'/newsroom/{global_ident}/').status_code, 404)
+
+        restore_response = self.client.post(f'/newsroom/{ident}/operator/', {'action': 'restore'})
+        self.assertRedirects(restore_response, '/newsroom/operator/hidden/', fetch_redirect_response=False)
+        self.assertFalse(HiddenNewsArticle.objects.filter(article_id=ident).exists())
+        self.assertTrue(AuditEvent.objects.filter(actor=staff, action='news.restore', target_type='newsarticle', target_id=ident).exists())
+        self.assertEqual(self.client.get(f'/newsroom/{ident}/').status_code, 200)
+        self.assertContains(self.client.get('/newsroom/'), '운영자 숨김 테스트 기사')
+        self.assertEqual(news.sitemap_article_count(), 1)
+
+        self.assertEqual(self.client.post(f'/newsroom/{ident}/operator/', {'action': 'unknown'}).status_code, 400)
+        csrf_client = Client(enforce_csrf_checks=True)
+        csrf_client.force_login(staff)
+        self.assertEqual(csrf_client.post(f'/newsroom/{ident}/operator/', {'action': 'hide'}).status_code, 403)
+        self.assertEqual(csrf_client.get(f'/newsroom/{ident}/operator/').status_code, 405)

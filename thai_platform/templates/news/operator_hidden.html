@@ -1,0 +1,24 @@
+{% extends 'base.html' %}
+{% block title %}숨긴 기사 관리 | TeemoBKK POST{% endblock %}
+{% block content %}
+<div class="crumb"><a href="{% url 'home' %}">홈</a> › <a href="{% url 'news-list' %}">태국 뉴스</a> › 숨긴 기사 관리</div>
+<header class="heading">
+  <h1>숨긴 기사 관리</h1>
+  <p>운영자가 뉴스룸에서 숨긴 기사 목록입니다. 복원하면 목록과 상세 페이지에 다시 표시됩니다.</p>
+</header>
+<p class="actions"><a class="btn" href="{% url 'news-list' %}">태국 뉴스로 돌아가기</a> <a class="btn" href="{% url 'economic-news-list' %}">경제 뉴스 보기</a></p>
+{% for item in page_obj %}
+<article class="panel">
+  <h2>{{ item.title|default:item.article_id }}</h2>
+  <p class="meta">{% if item.source %}{{ item.source }} · {% endif %}{% if item.hidden_by %}운영자 {{ item.hidden_by.username }} · {% endif %}{{ item.created_at|date:'Y.m.d H:i' }} ICT</p>
+  <div class="actions">
+    <form method="post" action="{% url 'operator-news-action' item.article_id %}">{% csrf_token %}<input type="hidden" name="action" value="restore"><button class="btn primary" type="submit">기사 복원</button></form>
+  </div>
+</article>
+{% empty %}
+<div class="panel empty"><p>숨긴 기사가 없습니다.</p></div>
+{% endfor %}
+{% if page_obj.has_other_pages %}
+<nav class="pagination" aria-label="숨긴 기사 페이지">{% if page_obj.has_previous %}<a class="btn" href="?page={{ page_obj.previous_page_number }}">이전</a>{% else %}<span></span>{% endif %}<span>{{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>{% if page_obj.has_next %}<a class="btn" href="?page={{ page_obj.next_page_number }}">다음</a>{% endif %}</nav>
+{% endif %}
+{% endblock %}

@@ -12,9 +12,9 @@ from django.utils import timezone
 from allauth.account.models import EmailAddress
 from members.models import MemberProfile
 from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
-from .models import (AuditEvent, Bookmark, Comment, FreePost, Helpful, JobsPost, LivingPost,
-                     MarketPost, MemberBlock, ModerationAppeal, NewsComment, NoticePost,
-                     Notification, Post, Report, RESOLUTION_CATEGORIES)
+from .models import (AuditEvent, Bookmark, Comment, FreePost, Helpful, HiddenNewsArticle,
+                     JobsPost, LivingPost, MarketPost, MemberBlock, ModerationAppeal,
+                     NewsComment, NoticePost, Notification, Post, Report, RESOLUTION_CATEGORIES)
 from .board_versions import board_data_version
 from django.db.models import Count, Exists, OuterRef, Q
 from .serializers import (CommentInputSerializer, PostInputSerializer, PostResolutionSerializer, EngagementInputSerializer,
@@ -107,12 +107,67 @@ def _audit(user, action, obj, metadata=None):
                               target_id=str(obj.pk), metadata=metadata or {})
 
 
+def is_post_operator(user):
+    return bool(
+        user and user.is_authenticated and user.is_active and user.is_staff
+        and (getattr(user, 'membership', None) is None or user.membership.is_complete)
+    )
+
+
 def require_post_operator(user):
     require_active(user)
     # Post operators are active staff, as for notice management; report
     # moderation remains a separate group-based permission.
     if not user.is_staff:
         raise PermissionDenied('Operator access required.')
+
+
+@transaction.atomic
+def hide_news_article(user, article_id, article):
+    require_post_operator(user)
+    if not article_id or len(article_id) != 64 or any(c not in '0123456789abcdef' for c in article_id):
+        raise NotFound('News article not found.')
+    if not article:
+        raise NotFound('News article not found.')
+    hidden, created = HiddenNewsArticle.objects.get_or_create(
+        article_id=article_id,
+        defaults={
+            'title': str(article.get('title') or '')[:300],
+            'source': str(article.get('source') or '')[:120],
+            'source_url': str(article.get('source_url') or '')[:2048],
+            'hidden_by': user,
+        },
+    )
+    if created:
+        AuditEvent.objects.create(
+            actor=user,
+            action='news.hide',
+            target_type='newsarticle',
+            target_id=article_id,
+            metadata={
+                'title': hidden.title,
+                'source': hidden.source,
+                'operator': 'staff',
+            },
+        )
+    return hidden
+
+
+@transaction.atomic
+def restore_news_article(user, article_id):
+    require_post_operator(user)
+    hidden = HiddenNewsArticle.objects.select_for_update().filter(article_id=article_id).first()
+    if hidden is None:
+        raise NotFound('Hidden news article not found.')
+    metadata = {'title': hidden.title, 'source': hidden.source, 'operator': 'staff'}
+    hidden.delete()
+    AuditEvent.objects.create(
+        actor=user,
+        action='news.restore',
+        target_type='newsarticle',
+        target_id=article_id,
+        metadata=metadata,
+    )
 
 
 @transaction.atomic

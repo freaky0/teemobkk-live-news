@@ -1,20 +1,22 @@
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied
+from django.core.paginator import Paginator
 from django.db import transaction
-from django.http import Http404
+from django.http import Http404, HttpResponseBadRequest
 from django.shortcuts import redirect, render
 from django.urls import reverse
-from django.views.decorators.http import require_POST
+from django.views.decorators.cache import never_cache
+from django.views.decorators.http import require_GET, require_POST
 from urllib.parse import parse_qs, urlencode, urlsplit
 from rest_framework.decorators import api_view, permission_classes
-from rest_framework.exceptions import PermissionDenied as APIPermissionDenied, ValidationError
+from rest_framework.exceptions import NotFound as APINotFound, PermissionDenied as APIPermissionDenied, ValidationError
 from rest_framework.permissions import AllowAny
 from rest_framework.response import Response
 from config.seo import render_seo
 from . import news, services
 from .forms import NewsCommentForm
-from .models import NewsComment, NewsLike
+from .models import HiddenNewsArticle, NewsComment, NewsLike
 
 NOTICE='뉴스를 불러오지 못했습니다. 잠시 후 다시 확인해 주세요.'
 
@@ -235,6 +237,55 @@ def news_comment_create(request,article_id):
     return _detail_redirect(request,article_id)
 
 
+def _require_operator(user):
+    try:
+        services.require_post_operator(user)
+    except APIPermissionDenied as exc:
+        raise PermissionDenied from exc
+
+
+@never_cache
+@require_GET
+def operator_hidden_news(request):
+    _require_operator(request.user)
+    items = HiddenNewsArticle.objects.select_related('hidden_by')
+    return render(
+        request,
+        'news/operator_hidden.html',
+        {'page_obj': Paginator(items, 20).get_page(request.GET.get('page'))},
+    )
+
+
+@never_cache
+@require_POST
+def operator_news_action(request, article_id):
+    _require_operator(request.user)
+    action = request.POST.get('action')
+    if action == 'hide':
+        try:
+            article = news.get_article(article_id)
+        except news.NewsUnavailable:
+            return render(request, 'news/error.html', {'news_error': NOTICE}, status=503)
+        if not article:
+            raise Http404
+        try:
+            services.hide_news_article(request.user, article_id, article)
+        except APINotFound as exc:
+            raise Http404 from exc
+        messages.success(request, '기사를 숨겼습니다. 목록과 상세 페이지에서 내려갔습니다.')
+        if _from_economic_news_list(request.GET.get('from', '')):
+            return redirect('economic-news-list')
+        return redirect('news-list')
+    if action == 'restore':
+        try:
+            services.restore_news_article(request.user, article_id)
+        except APINotFound as exc:
+            raise Http404 from exc
+        messages.success(request, '숨긴 기사를 복원했습니다.')
+        return redirect('operator-hidden-news')
+    return HttpResponseBadRequest('Invalid action.')
+
+
 @api_view(['GET'])
 @permission_classes([AllowAny])
 def api_list(request):
@@ -255,6 +306,55 @@ def api_list(request):
     except news.NewsUnavailable:
         return Response({'detail':NOTICE},status=503)
     return Response({'count':result.total,'page':result.page,'page_size':result.page_size,'has_next':result.has_next,'results':result.items})
+
+
+def _require_operator(user):
+    try:
+        services.require_post_operator(user)
+    except APIPermissionDenied as exc:
+        raise PermissionDenied from exc
+
+
+@never_cache
+@require_GET
+def operator_hidden_news(request):
+    _require_operator(request.user)
+    items = HiddenNewsArticle.objects.select_related('hidden_by')
+    return render(
+        request,
+        'news/operator_hidden.html',
+        {'page_obj': Paginator(items, 20).get_page(request.GET.get('page'))},
+    )
+
+
+@never_cache
+@require_POST
+def operator_news_action(request, article_id):
+    _require_operator(request.user)
+    action = request.POST.get('action')
+    if action == 'hide':
+        try:
+            article = news.get_article(article_id)
+        except news.NewsUnavailable:
+            return render(request, 'news/error.html', {'news_error': NOTICE}, status=503)
+        if not article:
+            raise Http404
+        try:
+            services.hide_news_article(request.user, article_id, article)
+        except APINotFound as exc:
+            raise Http404 from exc
+        messages.success(request, '기사를 숨겼습니다. 목록과 상세 페이지에서 내려갔습니다.')
+        if _from_economic_news_list(request.GET.get('from', '')):
+            return redirect('economic-news-list')
+        return redirect('news-list')
+    if action == 'restore':
+        try:
+            services.restore_news_article(request.user, article_id)
+        except APINotFound as exc:
+            raise Http404 from exc
+        messages.success(request, '숨긴 기사를 복원했습니다.')
+        return redirect('operator-hidden-news')
+    return HttpResponseBadRequest('Invalid action.')
 
 
 @api_view(['GET'])

@@ -44,6 +44,15 @@
     {% if user.is_authenticated %}<a class="btn primary" href="{% url 'post-create' %}">이웃에게 질문하기</a>{% elif not has_article_continuation and article.full_text %}<a class="btn primary" href="{% url 'member-login' %}?next={{ detail_next_url|urlencode }}">로그인 후 의견 나누기</a>{% endif %}
   </div>
   <span class="share-status" data-share-status role="status" aria-live="polite"></span>
+  {% if user.is_active and user.is_staff %}
+  <section class="news-operator" aria-label="운영자 기사 관리">
+    <h2>운영자 관리</h2>
+    <div class="actions">
+      <form method="post" action="{% url 'operator-news-action' article.id %}{% if economic_news_context %}?from={{ origin_query|urlencode }}{% endif %}" data-confirm="이 기사를 뉴스룸에서 삭제(숨김)할까요? 목록과 상세 페이지에서 바로 내려갑니다.">{% csrf_token %}<input type="hidden" name="action" value="hide"><button class="btn danger" type="submit">기사 삭제(숨김)</button></form>
+      <a class="btn" href="{% url 'operator-hidden-news' %}">숨긴 기사 관리</a>
+    </div>
+  </section>
+  {% endif %}
 </article>
 <section class="news-comments panel" aria-labelledby="news-comments-heading">
   <h2 id="news-comments-heading">댓글 <span>({{ comments|length }})</span></h2>

@@ -77,6 +77,12 @@ def open_news():
             conn.close()
 
 
+def _hidden_article_ids():
+    """Return article IDs hidden by Thai platform operators."""
+    from .models import HiddenNewsArticle
+    return frozenset(HiddenNewsArticle.objects.values_list('article_id', flat=True))
+
+
 def visibility(conn, region='태국'):
     required={'articles','hidden_links','settings','filter_rules','filter_hits','filter_keeps'}
     tables={r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -105,6 +111,10 @@ def visibility(conn, region='태국'):
     if off:
         conditions.append('a.source NOT IN ('+','.join('?' for _ in off)+')')
         params.extend(off)
+    hidden_ids=_hidden_article_ids()
+    if hidden_ids:
+        conn.create_function('platform_hidden',1,lambda link: 1 if public_id(link) in hidden_ids else 0)
+        conditions.append('platform_hidden(a.link) = 0')
     return conditions,params
 
 

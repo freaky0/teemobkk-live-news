@@ -524,6 +524,12 @@ def summarize_full_text(source: str, title: str) -> str:
         return ""
     facts: list[str] = []
     for index, part in enumerate(parts, 1):
+        if len(parts) == 1:
+            # A single chunk already fits the final summary call whole, so extracting
+            # section facts first would spend one extra request without shrinking the
+            # payload. The final validation below still guards the summary output.
+            facts.append(part)
+            break
         extracted = ""
         for attempt in range(2):
             system_prompt = SUMMARY_FACTS_PROMPT
@@ -810,7 +816,7 @@ def summarize_pending(limit: int = SUMMARY_LIMIT) -> int:
         ensure_schema(connection)
         public_filter, public_params = public_article_filter(connection)
         rows = select_region_balanced_rows(
-            connection, "link, title, full_text, full_text_ko", public_filter, public_params,
+            connection, "link, title, title_ko, full_text, full_text_ko", public_filter, public_params,
             "length(trim(COALESCE(full_text,'')))>=120 "
             "AND TRIM(COALESCE(full_text_ko,''))<>'' "
             "AND TRIM(COALESCE(full_text_summary_hash,''))='' "
@@ -828,7 +834,9 @@ def summarize_pending(limit: int = SUMMARY_LIMIT) -> int:
             continue
         digest = hashlib.sha256(source.encode("utf-8")).hexdigest()
         try:
-            title = translate_article_title(str(row["title"] or ""), source)
+            title = reusable_listing_title(str(row["title"] or ""), str(row["title_ko"] or ""))
+            if not title:
+                title = translate_article_title(str(row["title"] or ""), source)
             summary = summarize_full_text(source, title)
         except Exception as exc:
             logging.warning("Full article summarization failed: %s", str(exc)[:140])
@@ -867,6 +875,28 @@ TITLE_PROMPT = (
     "원문에 없는 정보를 더하지 않고 인명·기관·숫자·금액을 보존한다. 다른 말 없이 JSON만 출력한다: "
     '{"title":"..."}'
 )
+
+
+def reusable_listing_title(original_title: str, stored_title_ko: str) -> str:
+    """Accept the listing stage's Korean title when it still passes full-article validation.
+
+    The listing translator enforced the same script and amount-preservation rules, so a valid
+    stored title saves one translation request per article. Anything that fails a check falls
+    back to translate_article_title().
+    """
+    title = str(stored_title_ko or "").strip()
+    if not title or not HANGUL_RE.search(title):
+        return ""
+    if THAI_RE.search(title) or re.search(r"[\u3400-\u9fff]", title):
+        return ""
+    try:
+        from pipeline import translate_ko
+        if not translate_ko._preserves_currency_and_amounts(
+                original_title, "", {"title": title, "summary": ""}):
+            return ""
+    except Exception:
+        return ""
+    return title
 
 
 def translate_article_title(title: str, body: str) -> str:

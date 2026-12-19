@@ -6,6 +6,7 @@ import subprocess
 import tempfile
 import unittest
 from contextlib import closing
+from datetime import datetime, timedelta, timezone
 from pathlib import Path
 from unittest.mock import Mock, patch
 
@@ -15,26 +16,40 @@ from pages.build import page_build
 from server import econ_calendar
 from deploy.scripts import collect_public
 from tools import backfill_translations
+from pipeline import codex_cli
 from pipeline import translate_ko
+
+
+def _echo_batch_items(messages):
+    """Stand-in model for listing batches: echo every input item back in Korean."""
+    payload = json.loads(messages[1]["content"])
+    items = [
+        {"id": item["id"], "title": f"한국 {item['title']}",
+         "summary": f"요약 {item['summary']}"}
+        for item in payload["items"]
+    ]
+    return json.dumps({"items": items}, ensure_ascii=False)
 
 
 class TranslateOne(unittest.TestCase):
     def test_baht_magnitude_is_preserved_without_currency_conversion(self):
-        with patch.object(translate_ko, "_complete_with_codex", return_value='{"title":"최대 100억 원","summary":"보상 100억 원"}'):
-            with patch.object(translate_ko, "_complete_with_api", return_value='{"title":"최대 1억 바트","summary":"보상 1억 바트"}') as api:
-                translated = translate_ko.translate_one(
-                    "แจ้งเบาะแส รับรางวัลสูงสุด 100 ล้านบาท",
-                    "ผู้แจ้งเบาะแสมีสิทธิ์รับเงิน 100 ล้านบาท",
-                )
+        with patch.dict(os.environ, {"DEEPSEEK_API_KEY": "test-key"}):
+            with patch.object(translate_ko, "_complete_with_codex", return_value='{"title":"최대 100억 원","summary":"보상 100억 원"}'):
+                with patch.object(translate_ko, "_complete_with_deepseek", return_value='{"title":"최대 1억 바트","summary":"보상 1억 바트"}') as deepseek:
+                    translated = translate_ko.translate_one(
+                        "แจ้งเบาะแส รับรางวัลสูงสุด 100 ล้านบาท",
+                        "ผู้แจ้งเบาะแสมีสิทธิ์รับเงิน 100 ล้านบาท",
+                    )
         self.assertEqual(translated, {"title": "최대 1억 바트", "summary": "보상 1억 바트"})
-        api.assert_called_once()
+        deepseek.assert_called_once()
 
     def test_changed_baht_magnitude_is_rejected(self):
-        with patch.object(translate_ko, "_complete_with_codex", return_value='{"title":"최대 100억 바트","summary":"보상 100억 바트"}'):
-            with patch.object(translate_ko, "_complete_with_api", return_value='{"title":"최대 100억 바트","summary":"보상 100억 바트"}'):
-                self.assertIsNone(translate_ko.translate_one(
-                    "รับรางวัลสูงสุด 100 ล้านบาท", "รับเงิน 100 ล้านบาท"
-                ))
+        with patch.dict(os.environ, {"DEEPSEEK_API_KEY": "test-key"}):
+            with patch.object(translate_ko, "_complete_with_codex", return_value='{"title":"최대 100억 바트","summary":"보상 100억 바트"}'):
+                with patch.object(translate_ko, "_complete_with_deepseek", return_value='{"title":"최대 100억 바트","summary":"보상 100억 바트"}'):
+                    self.assertIsNone(translate_ko.translate_one(
+                        "รับรางวัลสูงสุด 100 ล้านบาท", "รับเงิน 100 ล้านบาท"
+                    ))
 
     def test_correct_baht_amount_can_include_won_estimate(self):
         translated = {"title": "최대 1억 바트(약 40억 원)", "summary": "보상 1억 바트(약 40억 원)"}
@@ -52,40 +67,51 @@ class TranslateOne(unittest.TestCase):
             "150 ล้านบาท", "1억 5천만 바트"
         ))
 
-    def test_strict_codex_backfill_fails_closed_on_converted_currency(self):
-        with patch.dict(os.environ, {"TG_TRANSLATE_PROVIDER": "openai-codex"}):
-            with patch.object(translate_ko, "_complete_with_codex", return_value='{"title":"100억 원","summary":"100억 원"}'):
-                with self.assertRaisesRegex(RuntimeError, "baht amount"):
-                    translate_ko.translate_one("100 ล้านบาท", "100 ล้านบาท")
+    def test_converted_currency_translation_is_rejected(self):
+        # translate_one is fail-open per article; the strict backfill gate lives in
+        # translate_pending (see BackfillSafety), which fails closed on the same output.
+        with patch.dict(os.environ, {"DEEPSEEK_API_KEY": "test-key"}):
+            with patch.object(translate_ko.shutil, "which", return_value="/usr/local/bin/codex"):
+                with patch.object(translate_ko, "_complete_with_codex", return_value='{"title":"100억 원","summary":"100억 원"}'):
+                    with patch.object(translate_ko, "_complete_with_deepseek", return_value='{"title":"100억 원","summary":"100억 원"}') as deepseek:
+                        self.assertIsNone(translate_ko.translate_one("100 ล้านบาท", "100 ล้านบาท"))
+        self.assertEqual(deepseek.call_count, 1)
 
     def test_codex_adapter_imports_from_repository_root(self):
         from deploy import tg_push
 
         self.assertTrue(callable(tg_push.codex_complete_translation))
 
-    def test_codex_subscription_is_tried_before_api_fallback(self):
+    def test_codex_subscription_is_tried_before_deepseek_fallback(self):
         expected = {"title": "번역 제목", "summary": "번역 요약"}
-        with patch.object(translate_ko, "_complete_with_codex", return_value='{"title":"번역 제목","summary":"번역 요약"}') as codex, \
-             patch.object(translate_ko, "_complete_with_api") as api:
-            self.assertEqual(translate_ko.translate_one("Original", "Summary"), expected)
+        with patch.dict(os.environ, {"DEEPSEEK_API_KEY": "test-key"}):
+            with patch.object(translate_ko.shutil, "which", return_value="/usr/local/bin/codex"):
+                with patch.object(translate_ko, "_complete_with_codex", return_value='{"title":"번역 제목","summary":"번역 요약"}') as codex, \
+                     patch.object(translate_ko, "_complete_with_deepseek") as deepseek:
+                    self.assertEqual(translate_ko.translate_one("Original", "Summary"), expected)
         codex.assert_called_once()
-        api.assert_not_called()
+        deepseek.assert_not_called()
 
-    def test_codex_failure_uses_api_fallback(self):
+    def test_codex_failure_uses_deepseek_fallback(self):
         expected = {"title": "번역 제목", "summary": "번역 요약"}
-        with patch.object(translate_ko, "_complete_with_codex", side_effect=RuntimeError("rate limited")), \
-             patch.object(translate_ko, "_complete_with_api", return_value='{"title":"번역 제목","summary":"번역 요약"}') as api:
-            self.assertEqual(translate_ko.translate_one("Original", "Summary"), expected)
-        api.assert_called_once()
+        with patch.dict(os.environ, {"DEEPSEEK_API_KEY": "test-key"}):
+            with patch.object(translate_ko.shutil, "which", return_value="/usr/local/bin/codex"):
+                with patch.object(translate_ko, "_complete_with_codex", side_effect=RuntimeError("rate limited")), \
+                     patch.object(translate_ko, "_complete_with_deepseek", return_value='{"title":"번역 제목","summary":"번역 요약"}') as deepseek:
+                    self.assertEqual(translate_ko.translate_one("Original", "Summary"), expected)
+        deepseek.assert_called_once()
 
     def test_explicit_codex_provider_never_uses_api_fallback(self):
+        # TG_TRANSLATE_PROVIDER is not a sticky selector: with no DeepSeek key configured
+        # a failed Codex request fails open instead of walking an API fallback.
         with patch.dict(os.environ, {"TG_TRANSLATE_PROVIDER": "openai-codex"}):
-            with patch.object(translate_ko, "_complete_with_codex", side_effect=RuntimeError("rate limited")) as codex:
-                with patch.object(translate_ko, "_complete_with_api") as api:
-                    with self.assertRaisesRegex(RuntimeError, "rate limited"):
-                        translate_ko.translate_one("Original", "Summary")
+            os.environ.pop("DEEPSEEK_API_KEY", None)
+            with patch.object(translate_ko.shutil, "which", return_value="/usr/local/bin/codex"):
+                with patch.object(translate_ko, "_complete_with_codex", side_effect=RuntimeError("rate limited")) as codex, \
+                     patch.object(translate_ko, "_complete_with_deepseek") as deepseek:
+                    self.assertIsNone(translate_ko.translate_one("Original", "Summary"))
         codex.assert_called_once()
-        api.assert_not_called()
+        deepseek.assert_not_called()
 
     def test_korean_card_uses_translation_and_has_an_original_toggle(self):
         html = page_build._seed_cards([{
@@ -121,18 +147,22 @@ class TranslateOne(unittest.TestCase):
 
     def test_empty_translation_of_a_nonempty_summary_uses_fallback(self):
         expected = {"title": "번역 제목", "summary": "번역 요약"}
-        with patch.object(translate_ko, "_complete_with_codex", return_value='{"title":"번역 제목","summary":""}'):
-            with patch.object(translate_ko, "_complete_with_api", return_value='{"title":"번역 제목","summary":"번역 요약"}') as api:
-                self.assertEqual(translate_ko.translate_one("Original", "A nonempty summary"), expected)
-        api.assert_called_once()
+        with patch.dict(os.environ, {"DEEPSEEK_API_KEY": "test-key"}):
+            with patch.object(translate_ko.shutil, "which", return_value="/usr/local/bin/codex"):
+                with patch.object(translate_ko, "_complete_with_codex", return_value='{"title":"번역 제목","summary":""}'):
+                    with patch.object(translate_ko, "_complete_with_deepseek", return_value='{"title":"번역 제목","summary":"번역 요약"}') as deepseek:
+                        self.assertEqual(translate_ko.translate_one("Original", "A nonempty summary"), expected)
+        deepseek.assert_called_once()
 
     def test_invalid_and_failed_translations_fail_open(self):
-        with patch.object(translate_ko, "_complete_with_codex", side_effect=RuntimeError("offline")), \
-             patch.object(translate_ko, "_complete_with_api", side_effect=RuntimeError("offline")):
-            self.assertIsNone(translate_ko.translate_one("Original", "Summary"))
-        with patch.object(translate_ko, "_complete_with_codex", return_value='not json'), \
-             patch.object(translate_ko, "_complete_with_api", return_value='not json'):
-            self.assertIsNone(translate_ko.translate_one("Original", "Summary"))
+        with patch.dict(os.environ, {"DEEPSEEK_API_KEY": "test-key"}):
+            with patch.object(translate_ko.shutil, "which", return_value="/usr/local/bin/codex"):
+                with patch.object(translate_ko, "_complete_with_codex", side_effect=RuntimeError("offline")), \
+                     patch.object(translate_ko, "_complete_with_deepseek", side_effect=RuntimeError("offline")):
+                    self.assertIsNone(translate_ko.translate_one("Original", "Summary"))
+                with patch.object(translate_ko, "_complete_with_codex", return_value='not json'), \
+                     patch.object(translate_ko, "_complete_with_deepseek", return_value='not json'):
+                    self.assertIsNone(translate_ko.translate_one("Original", "Summary"))
 
 
 class CalendarNameTranslation(unittest.TestCase):
@@ -277,8 +307,15 @@ class PendingTranslations(unittest.TestCase):
                 pass
 
     def test_pending_translation_persists_success_and_leaves_original(self):
-        with patch.object(translate_ko, "translate_one", return_value={"title": "시장이 2% 상승", "summary": "펀드가 비트코인을 매수했다."}):
+        with patch.object(codex_cli, "complete", return_value=json.dumps(
+                {"items": [{"id": "0", "title": "시장이 2% 상승", "summary": "펀드가 비트코인을 매수했다."}]},
+                ensure_ascii=False)) as complete:
             self.assertEqual(translate_ko.translate_pending(limit=5), 1)
+        complete.assert_called_once()
+        request = json.loads(complete.call_args.args[0][1]["content"])
+        self.assertEqual(request["items"], [
+            {"id": "0", "title": "Market rises 2%", "summary": "Funds bought BTC."}
+        ])
         connection = sqlite3.connect(self.path)
         try:
             row = connection.execute("SELECT title, summary, title_ko, summary_ko FROM articles").fetchone()
@@ -287,14 +324,86 @@ class PendingTranslations(unittest.TestCase):
         self.assertEqual(row, ("Market rises 2%", "Funds bought BTC.", "시장이 2% 상승", "펀드가 비트코인을 매수했다."))
 
     def test_pending_translation_failure_does_not_raise_or_change_original(self):
-        with patch.object(translate_ko, "translate_one", side_effect=RuntimeError("provider down")):
+        with patch.object(codex_cli, "complete", side_effect=RuntimeError("provider down")):
             self.assertEqual(translate_ko.translate_pending(limit=5), 0)
         connection = sqlite3.connect(self.path)
         try:
-            row = connection.execute("SELECT title, title_ko FROM articles").fetchone()
+            row = connection.execute(
+                "SELECT title, title_ko, title_summary_attempted_at FROM articles").fetchone()
         finally:
             connection.close()
-        self.assertEqual(row, ("Market rises 2%", None))
+        self.assertEqual(row[0], "Market rises 2%")
+        self.assertIsNone(row[1])
+        # The failed attempt is stamped so the next collection cycle does not re-select it.
+        self.assertIsNotNone(row[2])
+
+    def test_retry_stamp_backs_off_scheduled_retranslation(self):
+        with patch.object(codex_cli, "complete", side_effect=RuntimeError("provider down")) as complete:
+            self.assertEqual(translate_ko.translate_pending(limit=5), 0)
+        self.assertEqual(complete.call_count, 1)
+        # Second scheduled run inside the retry window: the stamped row is not re-selected.
+        with patch.object(codex_cli, "complete", return_value=json.dumps(
+                {"items": [{"id": "0", "title": "시장이 2% 상승", "summary": "펀드가 비트코인을 매수했다."}]},
+                ensure_ascii=False)) as complete:
+            self.assertEqual(translate_ko.translate_pending(limit=5), 0)
+        complete.assert_not_called()
+        # Once the stamp is older than the retry window, the row is selectable again.
+        stale = (datetime.now(timezone.utc)
+                 - timedelta(minutes=translate_ko.LISTING_RETRY_MINUTES + 5)).isoformat()
+        with sqlite3.connect(self.path) as connection:
+            connection.execute("UPDATE articles SET title_summary_attempted_at = ?", (stale,))
+            connection.commit()
+        with patch.object(codex_cli, "complete", return_value=json.dumps(
+                {"items": [{"id": "0", "title": "시장이 2% 상승", "summary": "펀드가 비트코인을 매수했다."}]},
+                ensure_ascii=False)) as complete:
+            self.assertEqual(translate_ko.translate_pending(limit=5), 1)
+        complete.assert_called_once()
+
+    def test_listing_batch_serves_a_full_page_in_one_call(self):
+        links = [f"https://example.test/batch-{index:02d}" for index in range(10)]
+        with sqlite3.connect(self.path) as connection:
+            connection.executemany(
+                "INSERT INTO articles (link,title,summary,source,source_type,region,category,priority,published_at,collected_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                [(link, f"Title {index}", f"Summary {index}", "Example", "news",
+                  core.GLOBAL_REGION, "시장·가격", 3,
+                  "2026-10-11T00:00:00+00:00", "2026-10-11T00:00:00+00:00")
+                 for index, link in enumerate(links)],
+            )
+            connection.commit()
+        with patch.object(codex_cli, "complete", side_effect=_echo_batch_items) as complete:
+            self.assertEqual(translate_ko.translate_pending(limit=10), 10)
+        # The token-saving contract: 10 articles share one call and one system prompt.
+        complete.assert_called_once()
+        request = json.loads(complete.call_args.args[0][1]["content"])
+        self.assertEqual(len(request["items"]), 10)
+        self.assertEqual({item["id"] for item in request["items"]},
+                         {str(index) for index in range(10)})
+        connection = sqlite3.connect(self.path)
+        try:
+            translated = connection.execute(
+                "SELECT COUNT(*) FROM articles WHERE title_ko LIKE '한국 %'").fetchone()[0]
+        finally:
+            connection.close()
+        self.assertEqual(translated, 10)
+
+    def test_korean_rows_pass_through_without_a_model_call(self):
+        with sqlite3.connect(self.path) as connection:
+            connection.execute(
+                "INSERT INTO articles (link,title,summary,source,source_type,region,category,priority,published_at,collected_at) "
+                "VALUES (?,?,?,?,?,?,?,?,?,?)",
+                ("https://example.test/already-ko", "이미 한국어인 기사", "이미 한국어인 요약", "Example", "news",
+                 core.GLOBAL_REGION, "시장·가격", 3, "2026-10-11T00:00:00+00:00",
+                 "2026-10-11T00:00:00+00:00"),
+            )
+            connection.commit()
+        with patch.object(codex_cli, "complete", return_value=json.dumps(
+                {"items": [{"id": "0", "title": "시장이 2% 상승", "summary": "펀드가 비트코인을 매수했다."}]},
+                ensure_ascii=False)) as complete:
+            self.assertEqual(translate_ko.translate_pending(limit=10), 2)
+        complete.assert_called_once()
+        request = json.loads(complete.call_args.args[0][1]["content"])
+        self.assertEqual([item["title"] for item in request["items"]], ["Market rises 2%"])
 
     def test_codex_invalid_item_does_not_block_later_ingest_translation(self):
         with sqlite3.connect(self.path) as connection:
@@ -309,18 +418,23 @@ class PendingTranslations(unittest.TestCase):
                  core.GLOBAL_REGION, "시장·가격", 3, "2026-10-11T00:00:00+00:00",
                  "2099-01-01T00:00:00+00:00"),
             )
+        batch_response = json.dumps({"items": [
+            {"id": "0", "title": "잘못된 汉字 제목", "summary": "第一項 요약"},
+            {"id": "1", "title": "다음 기사", "summary": "다음 요약"},
+        ]}, ensure_ascii=False)
         with patch.dict(os.environ, {"TG_TRANSLATE_PROVIDER": "openai-codex"}), \
-             patch.object(translate_ko, "_complete_with_codex", side_effect=[
-                 "not json", '{"title":"다음 기사","summary":"다음 요약"}'
-             ]) as complete:
+             patch.object(codex_cli, "complete", return_value=batch_response) as complete:
             self.assertEqual(translate_ko.translate_pending(limit=2), 1)
-        self.assertEqual(complete.call_count, 2)
+        # One batch call serves both rows; the CJK item is dropped by the parser, the
+        # valid item still saves.
+        complete.assert_called_once()
         with sqlite3.connect(self.path) as connection:
             rows = connection.execute(
                 "SELECT link,title_ko,summary_ko FROM articles ORDER BY collected_at DESC"
             ).fetchall()
         self.assertEqual(rows[0], ("https://example.test/story", None, None))
         self.assertEqual(rows[1], ("https://example.test/next", "다음 기사", "다음 요약"))
+
     def test_init_db_adds_translation_columns_to_a_legacy_database(self):
         handle, legacy_path = tempfile.mkstemp(suffix=".db")
         os.close(handle)
@@ -405,7 +519,8 @@ class BackfillSafety(unittest.TestCase):
         with closing(sqlite3.connect(self.path)) as connection:
             connection.execute(
                 "CREATE TABLE articles (link TEXT PRIMARY KEY, title TEXT, summary TEXT, "
-                "title_ko TEXT, summary_ko TEXT, published_at TEXT, collected_at TEXT)"
+                "title_ko TEXT, summary_ko TEXT, source TEXT, region TEXT, "
+                "published_at TEXT, collected_at TEXT)"
             )
             connection.executemany(
                 "INSERT INTO articles (link, title, summary, published_at, collected_at) VALUES (?, ?, ?, ?, ?)",
@@ -426,12 +541,12 @@ class BackfillSafety(unittest.TestCase):
 
     def test_codex_failure_aborts_backfill_batch_without_api_fallback(self):
         with patch.dict(os.environ, {"TG_TRANSLATE_PROVIDER": "openai-codex"}):
-            with patch.object(translate_ko, "_complete_with_codex", side_effect=RuntimeError("codex down")) as codex:
-                with patch.object(translate_ko, "_complete_with_api") as api:
+            with patch.object(codex_cli, "complete", side_effect=RuntimeError("codex down")) as complete:
+                with patch.object(translate_ko, "_complete_with_deepseek") as deepseek:
                     with self.assertRaisesRegex(RuntimeError, "codex down"):
                         translate_ko.translate_pending(limit=5, throttle_seconds=0, links=[self.links[0]])
-        codex.assert_called_once()
-        api.assert_not_called()
+        complete.assert_called_once()
+        deepseek.assert_not_called()
 
     def test_cli_uses_explicit_database_and_forces_codex_provider(self):
         batches = []
@@ -487,11 +602,16 @@ class BackfillSafety(unittest.TestCase):
         connection.close.assert_called_once_with()
 
     def test_ingest_default_translates_newest_article_first(self):
+        batch_response = json.dumps(
+            {"items": [{"id": "0", "title": "최신 제목", "summary": "최신 요약"}]},
+            ensure_ascii=False)
         with patch.dict(os.environ, {"TG_TRANSLATE_PROVIDER": "openai-codex"}):
-            with patch.object(translate_ko, "_complete_with_codex", return_value='{"title":"최신 제목","summary":"최신 요약"}') as codex:
+            with patch.object(codex_cli, "complete", return_value=batch_response) as complete:
                 count = translate_ko.translate_pending(limit=1, throttle_seconds=0)
         self.assertEqual(count, 1)
-        codex.assert_called_once()
+        complete.assert_called_once()
+        request = json.loads(complete.call_args.args[0][1]["content"])
+        self.assertEqual(request["items"][0]["title"], "Title 2")
         with closing(sqlite3.connect(self.path)) as connection:
             translated = connection.execute("SELECT link FROM articles WHERE title_ko IS NOT NULL").fetchall()
         self.assertEqual([row[0] for row in translated], [self.links[-1]])
@@ -510,27 +630,45 @@ class BackfillSafety(unittest.TestCase):
         self.assertEqual([link for _, link in second], self.links[:1])
 
     def test_backfill_translates_selected_links_newest_first(self):
-        translated_titles = []
+        requests = []
 
-        def translate(title, summary):
-            translated_titles.append(title)
-            return '{"title":"한국어 제목","summary":"한국어 요약"}'
+        def respond(messages):
+            requests.append(json.loads(messages[1]["content"]))
+            return json.dumps({"items": [
+                {"id": item["id"], "title": f"한국어 제목 {item['id']}", "summary": "한국어 요약"}
+                for item in json.loads(messages[1]["content"])["items"]
+            ]}, ensure_ascii=False)
 
         with patch.dict(os.environ, {"TG_TRANSLATE_PROVIDER": "openai-codex"}):
-            with patch.object(translate_ko, "_complete_with_codex", side_effect=translate):
+            with patch.object(codex_cli, "complete", side_effect=respond):
                 count = translate_ko.translate_pending(
                     limit=3, links=self.links, throttle_seconds=0
                 )
 
         self.assertEqual(count, 3)
-        self.assertEqual(translated_titles, ["Title 2", "Title 1", "Title 0"])
+        self.assertEqual(len(requests), 1)
+        self.assertEqual(
+            [item["title"] for item in requests[0]["items"]],
+            ["Title 2", "Title 1", "Title 0"],
+        )
+        with closing(sqlite3.connect(self.path)) as connection:
+            rows = connection.execute(
+                "SELECT link, title_ko FROM articles ORDER BY published_at DESC").fetchall()
+        self.assertEqual(rows, [
+            (self.links[2], "한국어 제목 0"),
+            (self.links[1], "한국어 제목 1"),
+            (self.links[0], "한국어 제목 2"),
+        ])
 
     def test_backfill_repairs_rows_with_either_translation_field_missing(self):
         with closing(sqlite3.connect(self.path)) as connection:
             connection.execute("UPDATE articles SET title_ko = ? WHERE link = ?", ("기존 제목", self.links[0]))
             connection.commit()
+        batch_response = json.dumps(
+            {"items": [{"id": "0", "title": "새 제목", "summary": "새 요약"}]},
+            ensure_ascii=False)
         with patch.dict(os.environ, {"TG_TRANSLATE_PROVIDER": "openai-codex"}):
-            with patch.object(translate_ko, "_complete_with_codex", return_value='{"title":"새 제목","summary":"새 요약"}'):
+            with patch.object(codex_cli, "complete", return_value=batch_response):
                 count = translate_ko.translate_pending(links=[self.links[0]], throttle_seconds=0)
         self.assertEqual(count, 1)
         with closing(sqlite3.connect(self.path)) as connection:

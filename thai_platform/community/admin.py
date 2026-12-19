@@ -1,7 +1,7 @@
 from django.contrib import admin, messages
-from rest_framework.exceptions import PermissionDenied, ValidationError
-from .models import AuditEvent, BoardCategory, Comment, ModerationAppeal, NewsComment, NewsLike, Post, Report
-from .services import hide_reported_content, is_report_moderator, moderate_comment, moderate_news_comment, resolve_appeal, resolve_report, search_posts
+from rest_framework.exceptions import NotFound, PermissionDenied, ValidationError
+from .models import AuditEvent, BoardCategory, Comment, HiddenNewsArticle, ModerationAppeal, NewsComment, NewsLike, Post, Report
+from .services import hide_reported_content, is_post_operator, is_report_moderator, moderate_comment, moderate_news_comment, resolve_appeal, resolve_report, restore_news_article, search_posts
 
 
 @admin.register(BoardCategory)
@@ -241,3 +241,38 @@ class AuditEventAdmin(admin.ModelAdmin):
 
     def has_change_permission(self, request, obj=None):
         return False
+
+
+@admin.register(HiddenNewsArticle)
+class HiddenNewsArticleAdmin(admin.ModelAdmin):
+    list_display = ['article_id', 'title', 'source', 'hidden_by', 'created_at']
+    search_fields = ['article_id', 'title', 'source']
+    readonly_fields = [field.name for field in HiddenNewsArticle._meta.fields]
+    actions = ['restore_selected']
+
+    def has_module_permission(self, request):
+        return is_post_operator(request.user)
+
+    def has_view_permission(self, request, obj=None):
+        return is_post_operator(request.user)
+
+    def has_add_permission(self, request):
+        return False
+
+    def has_change_permission(self, request, obj=None):
+        return False
+
+    def has_delete_permission(self, request, obj=None):
+        return False
+
+    @admin.action(description='Restore selected hidden news articles')
+    def restore_selected(self, request, queryset):
+        for item in queryset:
+            try:
+                restore_news_article(request.user, item.article_id)
+            except (NotFound, PermissionDenied, ValidationError) as exc:
+                self.message_user(
+                    request,
+                    f'Hidden news article {item.article_id} could not be restored: {exc}',
+                    level=messages.ERROR,
+                )
