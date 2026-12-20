@@ -253,7 +253,7 @@ function termMatch(text,needle){
   return false}
 function catList(a){const c=a.categories;return (Array.isArray(c)&&c.length)?c:(a.category?[a.category]:[])}
 function storyHref(value){try{const u=new URL(String(value||''),location.href);return u.protocol==='http:'||u.protocol==='https:'?u.href:''}catch(e){return ''}}
-function newsroomHref(article){const id=String(article&&article.article_id||'');return /^[a-f0-9]{64}$/.test(id)?'/thai/newsroom/'+id+'/?presentation=root':''}
+function newsroomHref(article){if(!article||!article.has_full_text_ko)return '';const id=String(article.article_id||'');return /^[a-f0-9]{64}$/.test(id)?'/thai/newsroom/'+id+'/?presentation=root':''}
 async function ensureNewsroomIds(items){
   if(CFG.admin||!Array.isArray(items)||!window.crypto||!crypto.subtle)return items||[];
   await Promise.all(items.map(async article=>{
@@ -1546,6 +1546,8 @@ def _clean_title(title: object) -> str:
 
 
 def _newsroom_href(item: dict) -> str:
+    if len(str(item.get("full_text_ko") or "").strip()) < 200:
+        return ""
     link = str(item.get("link") or "")
     if not link:
         return ""

@@ -71,6 +71,30 @@ CREATE TABLE settings(name TEXT PRIMARY KEY,value TEXT);''')
         self.assertEqual(self.client.get('/api/v1/news/'+ident+'/').status_code,200)
         self.assertEqual(news.sitemap_article_count(),2)
 
+    def test_visibility_requires_complete_body_and_summary_when_column_exists(self):
+        with sqlite3.connect(self.path) as c:
+            c.execute("ALTER TABLE articles ADD COLUMN full_text_ko TEXT DEFAULT ''")
+        complete_body = '태국 현지에서 확인된 완성된 본문 기사 내용입니다. ' * 10
+        short_body = '너무 짧은 본문입니다.'
+        complete_link = self.add('complete-ready')
+        title_only_link = self.add('title-only', summary_ko='')
+        summary_only_link = self.add('summary-only')
+        short_body_link = self.add('short-body')
+        with sqlite3.connect(self.path) as c:
+            c.execute('UPDATE articles SET full_text_ko=? WHERE link=?', (complete_body, complete_link))
+            c.execute('UPDATE articles SET full_text_ko=? WHERE link=?', (short_body, short_body_link))
+            c.commit()
+        news.clear_news_cache()
+        result = news.list_articles()
+        self.assertEqual(result.total, 1)
+        self.assertEqual([item['title'] for item in result.items], ['검증용 태국 뉴스 complete-ready'])
+        for blocked_link in (title_only_link, summary_only_link, short_body_link):
+            ident = sha256(blocked_link.encode()).hexdigest()
+            self.assertEqual(self.client.get('/newsroom/' + ident + '/').status_code, 404)
+            self.assertEqual(self.client.get('/api/v1/news/' + ident + '/').status_code, 404)
+        ok_id = sha256(complete_link.encode()).hexdigest()
+        self.assertEqual(self.client.get('/newsroom/' + ok_id + '/').status_code, 200)
+
     def test_sitemap_article_pages_use_stable_offsets(self):
         from datetime import timedelta
 

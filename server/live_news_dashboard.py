@@ -1889,10 +1889,13 @@ def query_articles(hours: int = RETENTION_HOURS, region: str = "", category: Any
     picks = pick_map()
     items = []
     for row in rows:
+        raw_row = dict(row)
         # Full translated article text is served by the authenticated detail route,
-        # never by the public feed JSON.
-        item = {key: value for key, value in dict(row).items()
+        # never by the public feed JSON. Expose only a boolean completeness flag so
+        # root pages link to /thai/newsroom/<id>/ only when the full article is ready.
+        item = {key: value for key, value in raw_row.items()
                 if key not in {"full_text", "full_text_ko"}}
+        item["has_full_text_ko"] = len(str(raw_row.get("full_text_ko") or "").strip()) >= 200
         item["categories"] = taxonomy.split_categories(item.get("categories"), item.get("category"))
         item["lang"] = taxonomy.detect_lang(item.get("title") or "")
         item["summary_lang"] = taxonomy.detect_lang(item.get("summary") or "")

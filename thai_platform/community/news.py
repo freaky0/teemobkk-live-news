@@ -82,6 +82,9 @@ _NEWS_CACHE = {}
 _NEWS_CACHE_LOCK = threading.Lock()
 _NEWS_CACHE_TTL_SECONDS = 30
 _CACHE_MISS = object()
+# Only publish articles to the Thai/community site once BOTH title and body
+# translation are complete, so clicking any card always opens a substantive read.
+MIN_COMPLETE_BODY_CHARS = 200
 
 
 def clear_news_cache():
@@ -226,6 +229,7 @@ def visibility(conn, region='태국'):
     if not isinstance(off,list) or not all(isinstance(s,str) for s in off):
         raise NewsUnavailable('Visibility policy is invalid.')
     now=timezone.now()
+    article_cols={r[1] for r in conn.execute('PRAGMA table_info(articles)')}
     # Plain ISO-8601 UTC string comparison: both 'Z' and '+00:00' timestamps
     # sort lexicographically, so this range can use the
     # (region, published_at DESC) indexes instead of a date-function full scan.
@@ -239,7 +243,6 @@ def visibility(conn, region='태국'):
         'a.region = ?',
         "a.post_status IN ('ready','legacy')",
         "TRIM(COALESCE(a.title_ko,'')) <> ''",
-        "(TRIM(COALESCE(a.summary,'')) = '' OR TRIM(COALESCE(a.summary_ko,'')) <> '')",
         # Cheap SQL pre-filter only. The exact safe_url() contract (userinfo,
         # control characters, non-http schemes, missing host) is enforced in
         # Python on fetched rows / counted rows by the callers below.
@@ -248,6 +251,11 @@ def visibility(conn, region='태국'):
         'NOT EXISTS (SELECT 1 FROM hidden_links h WHERE h.link=a.link)',
         'NOT EXISTS (SELECT 1 FROM filter_hits h JOIN filter_rules r ON r.id=h.rule_id WHERE h.link=a.link AND r.enabled=1 AND NOT EXISTS (SELECT 1 FROM filter_keeps k WHERE k.link=a.link))',
     ]
+    if 'full_text_ko' in article_cols:
+        conditions.append("TRIM(COALESCE(a.summary_ko,'')) <> ''")
+        conditions.append(f"length(TRIM(COALESCE(a.full_text_ko,''))) >= {MIN_COMPLETE_BODY_CHARS}")
+    else:
+        conditions.append("(TRIM(COALESCE(a.summary,'')) = '' OR TRIM(COALESCE(a.summary_ko,'')) <> '')")
     params=[region,lower,upper]
     if off:
         conditions.append('a.source NOT IN ('+','.join('?' for _ in off)+')')

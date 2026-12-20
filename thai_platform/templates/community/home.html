@@ -64,7 +64,7 @@
       <h2 id="home-news-title">태국 주요 소식</h2>
       <a class="btn home-news-more" href="{% url 'news-list' %}">뉴스 전체</a>
     </div>
-    <p class="meta home-news-intro">방금 올라온 태국 주요 소식 · 최신순</p>
+    <p class="meta home-news-intro">제목과 본문 번역이 완성된 태국 주요 소식 · 최신순</p>
     <button class="news-live-update" type="button" data-news-live data-news-update data-news-view="home" data-news-api="{% url 'news-api-list' %}" data-news-detail-template="{% url 'news-detail' 'news-placeholder' %}" data-news-since="{% if news_page.items %}{{ news_page.items.0.published_at|date:'c' }}{% endif %}" data-news-limit="5" data-news-list-target=".home-news-list" hidden aria-live="polite" aria-atomic="true"></button>
     <div class="news-list home-news-list">
       {% if news_error %}
