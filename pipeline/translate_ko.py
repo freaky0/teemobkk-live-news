@@ -22,6 +22,7 @@ from datetime import datetime, timedelta, timezone
 from typing import Any
 
 from pipeline import category_rules as taxonomy
+from pipeline import fx_annotate
 from server import live_news_dashboard as core
 SYSTEM_PROMPT = (
     "너는 뉴스 제목과 요약을 한국어로 번역한다. 입력된 제목과 요약만 근거로 삼는다. "
@@ -294,7 +295,10 @@ def translate_one(title: str, summary: str) -> dict[str, str] | None:
             translated = _parse_translation(provider(title, summary))
             if (translated is not None and (not summary.strip() or translated["summary"])
                     and _preserves_currency_and_amounts(title, summary, translated)):
-                return translated
+                return {
+                    "title": fx_annotate.annotate_krw(translated["title"]),
+                    "summary": fx_annotate.annotate_krw(translated["summary"]),
+                }
             if translated is not None:
                 logging.warning("Korean translation rejected because it omitted or changed a baht amount")
         except Exception as exc:  # translation is optional; preserve the article on every failure
@@ -502,8 +506,12 @@ def translate_pending(limit: int = COLLECT_BATCH, throttle_seconds: float = 0.0,
                 logging.warning(
                     "Korean listing translation rejected because it omitted or changed a baht amount")
                 continue
-            translations[str(row["link"])] = translated
-            batch_valid[str(row["link"])] = translated
+            annotated = {
+                "title": fx_annotate.annotate_krw(translated["title"]),
+                "summary": fx_annotate.annotate_krw(translated["summary"]),
+            }
+            translations[str(row["link"])] = annotated
+            batch_valid[str(row["link"])] = annotated
         # Persist each finished batch immediately so a later batch failure or restart
         # never throws away already-translated work from this cycle.
         if batch_valid and not strict_codex:

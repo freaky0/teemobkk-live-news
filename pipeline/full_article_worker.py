@@ -30,6 +30,7 @@ from collectors import google_news
 from deploy import tg_push
 from server import live_news_dashboard as core
 from pipeline import codex_cli
+from pipeline import fx_annotate
 
 ARTICLE_WINDOW_DAYS = 30
 FETCH_LIMIT = 20
@@ -925,6 +926,9 @@ def translate_pending(limit: int = TRANSLATION_LIMIT) -> int:
         if not translated:
             record_stage_attempt(link, "translation", stored_source)
             continue
+        translated = fx_annotate.annotate_krw(translated)
+        if summary_ko:
+            summary_ko = fx_annotate.annotate_krw(summary_ko)
         now_iso = datetime.now(timezone.utc).isoformat()
         with core.DB_LOCK, closing(core.db_connect()) as connection:
             if summary_ko and title_ko:
@@ -994,6 +998,8 @@ def summarize_pending(limit: int = SUMMARY_LIMIT) -> int:
             logging.warning("Full article summary withheld: title and summary are repetitive")
             record_stage_attempt(str(row["link"]), "summary", stored_source)
             continue
+        title = fx_annotate.annotate_krw(title)
+        summary = fx_annotate.annotate_krw(summary)
         with core.DB_LOCK, closing(core.db_connect()) as connection:
             cursor = connection.execute(
                 "UPDATE articles SET title_ko=?, summary_ko=?, full_text_summary_hash=?, "
