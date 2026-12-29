@@ -33,8 +33,14 @@ LONGCAT_TIMEOUT_SECONDS = 90
 # They are tried after the paid keys above; to make a free key carry the load, unset the
 # paid keys instead of editing this file.
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
-GEMINI_DEFAULT_MODEL = "gemini-3.5-flash-lite"
+GEMINI_DEFAULT_MODELS = (
+    "gemma-4-31b-it",
+    "gemma-4-26b-a4b-it",
+    "gemini-3.1-flash-lite",
+)
+GEMINI_DEFAULT_MODEL = GEMINI_DEFAULT_MODELS[0]
 GEMINI_TIMEOUT_SECONDS = 120
+GEMINI_MODEL_TIMEOUT_SECONDS = 25
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_DEFAULT_MODEL = "openai/gpt-oss-120b"
 GROQ_TIMEOUT_SECONDS = 90
@@ -124,11 +130,22 @@ def _record_cli_failure() -> None:
                 CLI_COOLDOWN_SECONDS, CLI_COOLDOWN_FAILURES)
 
 
+def _record_cli_success() -> None:
+    global _cli_consecutive_failures
+    with _breaker_lock:
+        _cli_consecutive_failures = 0
+
+
 def _record_success() -> None:
-    global _consecutive_failures, _cli_consecutive_failures
+    """Reset the global breaker only.
+
+    Do NOT clear _cli_consecutive_failures here: when Codex CLI is broken and an
+    API fallback succeeds, clearing CLI failures prevents Codex CLI cooldown from
+    ever engaging, wasting ~5s per request spawning a failing CLI process.
+    """
+    global _consecutive_failures
     with _breaker_lock:
         _consecutive_failures = 0
-        _cli_consecutive_failures = 0
 
 
 def _record_failure() -> None:
@@ -563,15 +580,59 @@ def _complete_with_longcat(messages: list[dict[str, str]]) -> str:
     )
 
 
+def _gemini_models() -> list[str]:
+    """Return ordered, deduplicated Gemini/Gemma model ids for auto-rotation."""
+    raw_list = _env_setting("GEMINI_TRANSLATE_MODELS")
+    if raw_list:
+        candidates = [item.strip() for item in raw_list.split(",") if item.strip()]
+    else:
+        single = _env_setting("GEMINI_TRANSLATE_MODEL")
+        candidates = [single, *GEMINI_DEFAULT_MODELS] if single else list(GEMINI_DEFAULT_MODELS)
+    models: list[str] = []
+    for name in candidates:
+        if name and name not in models:
+            models.append(name)
+    return models or list(GEMINI_DEFAULT_MODELS)
+
+
+def _gemini_model_timeout() -> int:
+    raw = _env_setting("GEMINI_MODEL_TIMEOUT_SECONDS")
+    if raw:
+        try:
+            value = int(raw)
+        except ValueError:
+            pass
+        else:
+            if value > 0:
+                return min(value, GEMINI_TIMEOUT_SECONDS)
+    return GEMINI_MODEL_TIMEOUT_SECONDS
+
+
 def _complete_with_gemini(messages: list[dict[str, str]]) -> str:
-    return _complete_with_chat_completions(
-        GEMINI_URL,
-        api_key=_env_setting("GEMINI_API_KEY"),
-        key_env="GEMINI_API_KEY",
-        model=_env_setting("GEMINI_TRANSLATE_MODEL") or GEMINI_DEFAULT_MODEL,
-        messages=messages,
-        timeout=GEMINI_TIMEOUT_SECONDS,
-        provider="Gemini",
+    api_key = _env_setting("GEMINI_API_KEY")
+    models = _gemini_models()
+    per_model_timeout = _gemini_model_timeout()
+    errors: list[str] = []
+    for idx, model in enumerate(models):
+        try:
+            content = _complete_with_chat_completions(
+                GEMINI_URL,
+                api_key=api_key,
+                key_env="GEMINI_API_KEY",
+                model=model,
+                messages=messages,
+                timeout=per_model_timeout,
+                provider="Gemini",
+            )
+        except RuntimeError as exc:
+            logging.warning("Gemini model %s failed (%d/%d): %s", model, idx + 1, len(models), exc)
+            errors.append(f"{model}: {exc}")
+            continue
+        if idx > 0:
+            logging.info("Gemini rotation succeeded with %s after %d failure(s)", model, idx)
+        return content
+    raise RuntimeError(
+        f"Gemini API failed across {len(models)} model(s): " + "; ".join(errors)
     )
 
 
@@ -762,6 +823,7 @@ def complete(messages: list[dict[str, str]], *, cwd: str | Path | None = None) -
             codex_error = exc
             _record_cli_failure()
         else:
+            _record_cli_success()
             _record_success()
             return output
     fallbacks = _configured_api_fallbacks(messages)

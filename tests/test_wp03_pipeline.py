@@ -258,6 +258,44 @@ class RateLimitCooldownTests(unittest.TestCase):
         with patch.dict(os.environ, {"TRANSLATION_PROVIDER_RPM_COOLDOWN_SECONDS": "30"}):
             self.assertEqual(codex_cli.rpm_cooldown_seconds(), 30)
 
+    def test_gemini_rotation_falls_back_across_default_models(self):
+        calls = []
+
+        def fake_chat(*args, **kwargs):
+            calls.append((kwargs["model"], kwargs["timeout"]))
+            if kwargs["model"] == "gemma-4-31b-it":
+                raise RuntimeError("Gemini API timed out after 25 seconds")
+            if kwargs["model"] == "gemma-4-26b-a4b-it":
+                raise RuntimeError("Gemini API returned HTTP 503: UNAVAILABLE")
+            return '{"title": "방콕 교통", "summary": "요약"}'
+
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "gm"}, clear=True), \
+                patch.object(codex_cli, "_complete_with_chat_completions", side_effect=fake_chat):
+            out = codex_cli._complete_with_gemini(MESSAGES)
+        self.assertEqual(out, '{"title": "방콕 교통", "summary": "요약"}')
+        self.assertEqual(
+            calls,
+            [
+                ("gemma-4-31b-it", codex_cli.GEMINI_MODEL_TIMEOUT_SECONDS),
+                ("gemma-4-26b-a4b-it", codex_cli.GEMINI_MODEL_TIMEOUT_SECONDS),
+                ("gemini-3.1-flash-lite", codex_cli.GEMINI_MODEL_TIMEOUT_SECONDS),
+            ],
+        )
+
+    def test_gemini_rotation_env_overrides_and_all_fail(self):
+        with patch.dict(os.environ, {"GEMINI_TRANSLATE_MODELS": "a, b, a, c"}, clear=True):
+            self.assertEqual(codex_cli._gemini_models(), ["a", "b", "c"])
+        with patch.dict(os.environ, {"GEMINI_TRANSLATE_MODEL": "gemma-4-26b-a4b-it"}, clear=True):
+            self.assertEqual(
+                codex_cli._gemini_models(),
+                ["gemma-4-26b-a4b-it", "gemma-4-31b-it", "gemini-3.1-flash-lite"],
+            )
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "gm", "GEMINI_TRANSLATE_MODELS": "m1,m2"}, clear=True), \
+                patch.object(codex_cli, "_complete_with_chat_completions",
+                             side_effect=RuntimeError("HTTP 429: quota")):
+            with self.assertRaisesRegex(RuntimeError, r"failed across 2 model\(s\).*m1:.*HTTP 429.*m2:"):
+                codex_cli._complete_with_gemini(MESSAGES)
+
 
 class DuplicateSummaryTests(unittest.TestCase):
     def test_exact_duplicate_after_normalization(self):
