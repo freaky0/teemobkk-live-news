@@ -1,10 +1,12 @@
 import html
+import json
 import re
 from urllib.parse import urlsplit
 
 from django import template
-from django.utils.html import format_html, format_html_join
+from django.utils.html import format_html, format_html_join, strip_tags
 from django.utils.safestring import mark_safe
+from django.utils.text import Truncator
 from django.urls import reverse
 
 register = template.Library()
@@ -172,3 +174,121 @@ def community_body(value):
     flush_paragraph()
     flush_list()
     return format_html_join("", "{}", ((block,) for block in blocks))
+
+
+_GOOGLE_RATING_RE = re.compile(
+    r"구글\s*평점\s*(?P<rating>\d(?:\.\d)?)"
+    r"(?:\s*[·,|/]\s*리뷰\s*(?P<count>[\d,]+)\s*개)?"
+)
+_REGION_LOCALITY = {
+    "bangkok": "Bangkok",
+    "chiangmai": "Chiang Mai",
+    "phuket": "Phuket",
+}
+
+
+def _absolute_url(canonical_url: str, raw_url: str) -> str:
+    raw = str(raw_url or "").strip()
+    if not raw:
+        return ""
+    if raw.startswith(("http://", "https://")):
+        return raw
+    if raw.startswith("/") and canonical_url:
+        parts = urlsplit(str(canonical_url))
+        if parts.scheme and parts.netloc:
+            return f"{parts.scheme}://{parts.netloc}{raw}"
+    return ""
+
+
+@register.filter
+def community_jsonld(post, canonical_url=""):
+    """Emit safe schema.org JSON-LD for a community post detail page."""
+    if not post:
+        return ""
+    url = str(canonical_url or "").strip()
+    title = " ".join(strip_tags(str(getattr(post, "display_title", "") or "")).split())
+    body_plain = " ".join(strip_tags(str(getattr(post, "display_body", "") or "")).split())
+    body_plain = re.sub(r"!\[[^\]]*\]\([^)]+\)", " ", body_plain)
+    body_plain = " ".join(body_plain.split())
+    description = Truncator(body_plain).chars(260)
+    thumb = _absolute_url(url, community_thumbnail(post))
+    created = getattr(post, "created_at", None)
+    updated = getattr(post, "updated_at", None) or created
+    author_obj = getattr(post, "author", None)
+    membership = getattr(author_obj, "membership", None) if author_obj else None
+    author_name = (
+        getattr(membership, "nickname_key", "")
+        or getattr(author_obj, "username", "")
+        or "TeemoBKK"
+    )
+
+    if getattr(post, "category", "") == "foodtravel" and str(getattr(post, "place_name", "") or "").strip():
+        data = {
+            "@context": "https://schema.org",
+            "@type": "Restaurant",
+            "name": str(post.place_name).strip(),
+            "description": description or title,
+            "inLanguage": "ko",
+        }
+        if url:
+            data["url"] = url
+        if thumb:
+            data["image"] = thumb
+        region_key = str(getattr(post, "place_region", "") or getattr(post, "region", "") or "").strip()
+        locality = _REGION_LOCALITY.get(region_key, "")
+        if locality:
+            data["address"] = {
+                "@type": "PostalAddress",
+                "addressLocality": locality,
+                "addressCountry": "TH",
+            }
+        map_url = str(getattr(post, "google_maps_link_url", "") or "").strip()
+        if map_url:
+            data["hasMap"] = map_url
+        note = str(getattr(post, "place_note", "") or "")
+        rating_match = _GOOGLE_RATING_RE.search(note)
+        if rating_match:
+            try:
+                rating_val = float(rating_match.group("rating"))
+                if 1.0 <= rating_val <= 5.0:
+                    agg = {
+                        "@type": "AggregateRating",
+                        "ratingValue": rating_val,
+                        "bestRating": 5,
+                        "worstRating": 1,
+                    }
+                    count_raw = rating_match.group("count")
+                    if count_raw:
+                        count_val = int(count_raw.replace(",", ""))
+                        if count_val > 0:
+                            agg["reviewCount"] = count_val
+                            data["aggregateRating"] = agg
+            except ValueError:
+                pass
+    else:
+        data = {
+            "@context": "https://schema.org",
+            "@type": "DiscussionForumPosting",
+            "headline": title,
+            "text": Truncator(body_plain).chars(600),
+            "inLanguage": "ko",
+            "author": {"@type": "Person", "name": str(author_name)},
+        }
+        if url:
+            data["url"] = url
+        if thumb:
+            data["image"] = thumb
+        if created is not None:
+            data["datePublished"] = created.isoformat()
+        if updated is not None:
+            data["dateModified"] = updated.isoformat()
+        helpful = getattr(post, "helpful_count", None)
+        if isinstance(helpful, int) and helpful >= 0:
+            data["interactionStatistic"] = {
+                "@type": "InteractionCounter",
+                "interactionType": "https://schema.org/LikeAction",
+                "userInteractionCount": helpful,
+            }
+
+    payload = json.dumps(data, ensure_ascii=False).replace("</", "<\\/")
+    return mark_safe(f'<script type="application/ld+json">{payload}</script>')

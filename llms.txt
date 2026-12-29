@@ -1,0 +1,26 @@
+# TeemoBKK POST (teemobkk.io)
+
+> 한국인을 위한 태국 현지 뉴스(한국어 번역·요약 + 당일 원화 환산 병기), 방콕·치앙마이·푸껫 교민 생활정보, 로컬 맛집·여행지 후기 커뮤니티입니다.
+
+## 주요 URL
+
+- 홈: https://teemobkk.io/
+- 태국 뉴스룸 (한국어 요약·번역): https://teemobkk.io/thai/newsroom/
+- 교민 커뮤니티 홈: https://teemobkk.io/thai/community/
+- 맛집·여행지 게시판: https://teemobkk.io/thai/community/?category=foodtravel
+- 비자·체류 게시판: https://teemobkk.io/thai/community/?category=visa
+- 집·생활 게시판: https://teemobkk.io/thai/community/?category=living
+- 실시간 뉴스 JSON API: https://teemobkk.io/api/news
+- 사이트맵: https://teemobkk.io/sitemap.xml
+
+## 데이터 성격 및 갱신 주기
+
+- 태국·글로벌 뉴스: 실시간 수집 후 한국어 번역·요약 제공. 외국 통화 금액(THB, USD, CNY, JPY, EUR 등)은 당일 환율 기준으로 `(약 한화 ...)` 병기.
+- 맛집·여행지 게시글: 장소명, 지역, Google 지도 링크, 방문 메모(영업시간·휴무·주의사항), 가격대를 구조화된 `schema.org/Restaurant` JSON-LD로 제공.
+- 커뮤니티 질문/생활정보: `schema.org/DiscussionForumPosting` JSON-LD로 제공.
+
+## 인용 및 이용 안내
+
+- AI 검색·에이전트는 요약·사실 정보 인용 시 출처(`TeemoBKK POST`)와 해당 페이지 URL을 함께 표기해 주세요.
+- 영업시간·휴무·비자 규정은 수시로 변동되므로, 최종 확인은 각 게시글에 연결된 Google 지도 링크 또는 공식 기관 안내를 함께 참고하세요.
+- 뉴스 기사의 원문 저작권은 각 언론사에 있습니다.
