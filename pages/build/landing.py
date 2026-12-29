@@ -256,6 +256,8 @@ __THEME_HEAD__
 <link rel="canonical" href="https://teemobkk.io/">
 <meta name="naver-site-verification" content="1a1d59f0d509531c832bc77876bd676c6855bd44" />
 <link rel="alternate" type="text/plain" href="https://teemobkk.io/llms.txt" title="LLMs.txt">
+<script async src="https://www.googletagmanager.com/gtag/js?id=G-Z79712QLY0"></script>
+<script>window.dataLayer=window.dataLayer||[];function gtag(){dataLayer.push(arguments);}gtag('js',new Date());gtag('config','G-Z79712QLY0');document.addEventListener('click',function(e){var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(!a)return;var h=a.getAttribute('href')||'';if(h.indexOf('aff_id=1178783')>=0)gtag('event','affiliate_click',{partner:'tradingview',link_url:h});else if(h.indexOf('mg7UmOOAw1')>=0)gtag('event','affiliate_click',{partner:'mexc',link_url:h});});</script>
 <script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","name":"TeemoBKK","url":"https://teemobkk.io/","description":"글로벌·태국 실시간 뉴스 한국어 번역(당일 원화 환산 병기), 거시지표·비트코인 관점 블로그, 태국 교민 커뮤니티 및 방콕·파타야 로컬 맛집 가이드."},{"@type":"WebSite","name":"TeemoBKK POST","url":"https://teemobkk.io/","inLanguage":"ko","potentialAction":{"@type":"SearchAction","target":"https://teemobkk.io/thai/community/?q={search_term_string}","query-input":"required name=search_term_string"}}]}</script>
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
@@ -849,6 +851,8 @@ def _standalone_page(title: str, description: str, content: str, extra_css: str 
         '<meta name="description" content="{description}">'
         '<meta name="naver-site-verification" content="1a1d59f0d509531c832bc77876bd676c6855bd44" />'
         '<link rel="alternate" type="text/plain" href="https://teemobkk.io/llms.txt" title="LLMs.txt">'
+        '<script async src="https://www.googletagmanager.com/gtag/js?id=G-Z79712QLY0"></script>'
+        "<script>window.dataLayer=window.dataLayer||[];function gtag(){{dataLayer.push(arguments);}}gtag('js',new Date());gtag('config','G-Z79712QLY0');document.addEventListener('click',function(e){{var a=e.target&&e.target.closest?e.target.closest('a[href]'):null;if(!a)return;var h=a.getAttribute('href')||'';if(h.indexOf('aff_id=1178783')>=0)gtag('event','affiliate_click',{{partner:'tradingview',link_url:h}});else if(h.indexOf('mg7UmOOAw1')>=0)gtag('event','affiliate_click',{{partner:'mexc',link_url:h}});}});</script>"
         '<script type="application/ld+json">{ld}</script>'
         '<title>{title} | TeemoBKK</title>'
         '<style>{shared_css}{extra_css}{page_css}</style>{head_script}</head><body>'
