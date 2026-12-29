@@ -20,6 +20,8 @@ document.addEventListener("click", (e) => {
     gtag("event", "affiliate_click", { partner: "mexc", link_url: href });
   } else if (href.includes("myrealt.rip/")) {
     gtag("event", "affiliate_click", { partner: "myrealtrip", link_url: href });
+  } else if (href.includes("affiliate.klook.com/")) {
+    gtag("event", "affiliate_click", { partner: "klook", link_url: href });
   }
 });
 
