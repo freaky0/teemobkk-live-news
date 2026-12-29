@@ -215,6 +215,48 @@ def _hidden_article_ids():
     return frozenset(HiddenNewsArticle.objects.values_list('article_id', flat=True))
 
 
+def _normalize_source_name(name):
+    return re.sub(r'[^a-z0-9가-힣]+', ' ', str(name or '').casefold()).strip()
+
+
+def _source_is_hidden(source, original_source, hidden_sources):
+    if not hidden_sources:
+        return False
+    norm_hidden = [_normalize_source_name(s) for s in hidden_sources if _normalize_source_name(s)]
+    for candidate in (source, original_source):
+        norm_cand = _normalize_source_name(candidate)
+        if not norm_cand:
+            continue
+        for blocked in norm_hidden:
+            if norm_cand == blocked or norm_cand.startswith(blocked + ' '):
+                return True
+    return False
+
+
+_INFER_CATEGORY_RULES = (
+    ('금리', re.compile(r'금리|연준|fed\b|fomc|국채|수익률|중앙은행|boj|ecb|기준금리|채권', re.I)),
+    ('ETF·수급', re.compile(r'\betf\b|유입|유출|순매수|순매도|펀드|운용사', re.I)),
+    ('주식·원자재', re.compile(r'증시|주식|s&p|나스닥|nasdaq|다우|코스피|니케이|실적|배당|유가|원유|브렌트|금값|은값|구리|원자재|천연가스', re.I)),
+    ('스테이블코인', re.compile(r'스테이블코인|stablecoin|usdt|usdc|테더', re.I)),
+    ('이더리움·알트', re.compile(r'이더리움|\beth\b|솔라나|\bsol\b|xrp|리플|도지코인|알트코인|altcoin', re.I)),
+    ('규제·정책', re.compile(r'규제|관세|법안|위원회|승인|sec\b|cftc|의회|대통령|백악관|정부|세금|과세|제재', re.I)),
+    ('지정학', re.compile(r'전쟁|공습|미사일|드론|휴전|외교|안보|유엔|이란|이스라엘|러시아|우크라이나|대만|중국군', re.I)),
+    ('거시경제', re.compile(r'인플레|물가|cpi|pce|gdp|고용|실업|무역|수출|수입|환율|달러|엔화|바트|경기|성장률|제조업', re.I)),
+    ('시장·가격', re.compile(r'비트코인|\bbtc\b|암호화폐|가상자산|코인|급등|급락|상승|하락|돌파|저항선|지지선', re.I)),
+)
+
+
+def infer_category(title, category=''):
+    current = (category or '').strip()
+    if current and current != '일반':
+        return current
+    text = strip_tags(title or '').strip()
+    for label, pattern in _INFER_CATEGORY_RULES:
+        if pattern.search(text):
+            return label
+    return current or '일반'
+
+
 def visibility(conn, region='태국'):
     required={'articles','hidden_links','settings','filter_rules','filter_hits','filter_keeps'}
     tables={r[0] for r in conn.execute("SELECT name FROM sqlite_master WHERE type='table'")}
@@ -260,6 +302,13 @@ def visibility(conn, region='태국'):
     if off:
         conditions.append('a.source NOT IN ('+','.join('?' for _ in off)+')')
         params.extend(off)
+        if 'original_source' in article_cols:
+            conn.create_function(
+                'source_is_hidden',
+                2,
+                lambda src, orig: 1 if _source_is_hidden(src, orig, off) else 0,
+            )
+            conditions.append('source_is_hidden(a.source, a.original_source) = 0')
     hidden_ids=_hidden_article_ids()
     if hidden_ids:
         conn.create_function('platform_hidden',1,lambda link: 1 if public_id(link) in hidden_ids else 0)
@@ -617,7 +666,7 @@ def project(row):
         'title':title,
         'summary':clean_summary(title,row['summary_ko'] or ''),
         'source':source,
-        'category':(row['category'] or '').strip(),
+        'category':infer_category(title, row['category']),
         'published_at':published,
         'source_url':row['source_url'],
         'image_url':_normalize_image_url(row['image_url']),

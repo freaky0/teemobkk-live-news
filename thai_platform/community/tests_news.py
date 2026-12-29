@@ -748,3 +748,15 @@ CREATE TABLE settings(name TEXT PRIMARY KEY,value TEXT);''')
         # Page 2 does not repeat Page 1 articles.
         page2 = news.list_articles(page=2, page_size=20, region='글로벌')
         self.assertFalse({x['id'] for x in page.items} & {x['id'] for x in page2.items})
+
+    def test_hidden_sources_blocks_regional_variants_and_reclassifies_general(self):
+        self.sql('INSERT INTO settings VALUES (?,?)', ('hidden_sources', json.dumps(['Yahoo Finance'])))
+        self.add('yf-main', region='글로벌', source='Yahoo Finance', original_source='Yahoo Finance', title_ko='야후 메인 기사')
+        self.add('yf-au', region='글로벌', source='Google News · ETF', original_source='Yahoo Finance Australia', title_ko='야후 호주 기사')
+        self.add('yf-ca', region='글로벌', source='Google News · ETF', original_source='Yahoo! Finance Canada', title_ko='야후 캐나다 기사')
+        self.add('yf-uk', region='글로벌', source='Google News · ETF', original_source='Yahoo Finance UK', title_ko='야후 영국 기사')
+        self.add('keep-fed', region='글로벌', source='Federal Reserve', original_source='Federal Reserve', category='일반', title_ko='연준 기준금리 동결 시사 및 국채 수익률 변동')
+        news.clear_news_cache()
+        page = news.list_articles(page=1, page_size=20, region='글로벌')
+        self.assertEqual([item['title'] for item in page.items], ['연준 기준금리 동결 시사 및 국채 수익률 변동'])
+        self.assertEqual(page.items[0]['category'], '금리')

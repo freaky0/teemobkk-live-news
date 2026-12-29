@@ -222,12 +222,16 @@ SBH_SITEMAP_TTL = 600
 _sbh_sitemap_cache: dict[str, Any] = {"at": 0.0, "urls": []}
 
 GOOGLE_QUERIES = [
+    ("Google News · 글로벌 증시", "(S&P 500 OR Nasdaq OR Wall Street earnings OR Dow Jones) when:2d"),
+    ("Google News · 금리·달러", "(Federal Reserve OR interest rates OR Treasury yield OR DXY) when:2d"),
+    ("Google News · 원자재·금·유가", "(gold price OR crude oil OR Brent OR copper OR commodities) when:2d"),
+    ("Google News · 환율·아시아경제", "(USD THB OR Japanese yen OR BOJ OR China economy OR ECB) when:2d"),
+    ("Google News · 유동성", "(central bank OR Treasury OR inflation OR CPI OR PCE OR GDP) when:2d"),
+    ("Google News · 미국 정책·트럼프", "(Trump tariff OR White House economy OR US trade policy) when:2d"),
+    ("Google News · ETF", "(S&P 500 ETF OR Nasdaq ETF OR bond ETF OR gold ETF OR bitcoin ETF) when:2d"),
+    ("Google News · 지정학", "(oil price OR Strait of Hormuz OR Middle East trade OR sanctions) when:2d"),
+    ("Google News · 한국경제", "(KOSPI OR Bank of Korea OR 원달러 환율 OR 한국 수출) when:2d"),
     ("Google News · Bitcoin", "bitcoin when:2d"),
-    ("Google News · ETF", "bitcoin ETF when:2d"),
-    ("Google News · 유동성", "bitcoin liquidity OR Treasury OR repo OR QT when:2d"),
-    ("Google News · 금리·달러", "bitcoin Fed interest rates DXY yield when:2d"),
-    ("Google News · 미국 정책·트럼프", "Trump crypto bitcoin White House tariff when:2d"),
-    ("Google News · 지정학", "bitcoin Iran OR Israel OR Taiwan when:2d"),
     ("Google News · 파생상품", "bitcoin liquidation when:2d"),
     ("Google News · 온체인·기관", "bitcoin onchain when:2d"),
     ("Google News · 스테이블코인", "bitcoin stablecoin USDT USDC liquidity when:2d"),
