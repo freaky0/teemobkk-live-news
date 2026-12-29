@@ -424,7 +424,7 @@ __HEADER__
   <div class="hero-copy">
     <h1 id="headline">차트보다 먼저<br><span class="hl">읽는 뉴스</span></h1>
     <p class="intro">방콕에서 읽는 시장 테이프. 금리와 정책, 지정학과 수급을 모아 오늘 시장이 움직인 이유를 설명하고, 관점과 차트로 다시 검증합니다.</p>
-    <div class="hero-actions"><a class="button primary" href="/news/ko/">오늘의 시장 보기</a><a class="button" href="/perspectives/">관점 읽기</a></div>
+    <div class="hero-actions"><a class="button primary" href="/news/ko/">오늘의 시장 보기</a><a class="button" href="/perspectives/">관점 읽기</a><a class="button" href="/thai/">태국 뉴스 · 맛집 · 환율</a></div>
   </div>
   <div class="hero-aside">
     <figure class="hero-image">
@@ -434,6 +434,7 @@ __HEADER__
       <li><a href="/news/ko/"><strong>경제 뉴스</strong><span>5분마다 갱신되는 시장 헤드라인</span></a></li>
       <li><a href="/perspectives/"><strong>시장 관점</strong><span>생각이 바뀌는 조건의 기록</span></a></li>
       <li><a href="/indicators/"><strong>트레이딩뷰 지표</strong><span>구조를 읽는 무료 도구</span></a></li>
+      <li><a href="/thai/"><strong>태국 교민 · 맛집</strong><span>오늘의 바트 환율과 로컬 후기</span></a></li>
     </ul>
   </div>
 </section>
@@ -441,7 +442,7 @@ __HEADER__
 <section class="kinetic" aria-label="시장을 읽는 방식"><div class="kinetic-inner"><ol class="kinetic-flow"><li class="kinetic-step"><span class="kinetic-copy"><span>뉴스를</span> 읽고</span></li><li class="kinetic-arrow" aria-hidden="true" role="presentation"><span>→</span></li><li class="kinetic-step"><span class="kinetic-copy"><span>관점을</span> 세우고</span></li><li class="kinetic-arrow" aria-hidden="true" role="presentation"><span>→</span></li><li class="kinetic-step"><span class="kinetic-copy"><span>차트로</span> 검증한다</span></li></ol></div></section>
 <section class="section" id="perspectives" aria-labelledby="perspectives-title"><div class="sec-head"><h2 id="perspectives-title">시장 관점</h2></div><p class="section-intro">뉴스와 차트를 어떻게 읽는지, 어떤 조건에서 생각을 바꾸는지. 트레이더로서의 판단을 기록합니다.</p><div class="posts">__POSTS__</div><a class="section-link" href="https://teemobkk.substack.com/s/319" target="_blank" rel="noopener noreferrer">Substack 관점 분석 전체 보기 ↗</a> <a class="section-link" href="/blog/">블로그 글 더 보기 →</a><p class="note">각 글은 작성 당시의 개인적인 관점입니다. 가격과 시나리오는 현재 시점과 다를 수 있습니다.</p></section>
 <section class="section" id="indicators" aria-labelledby="indicators-title"><div class="sec-head"><h2 id="indicators-title">직접 만든 트레이딩뷰 지표</h2></div><p class="section-intro">차트의 구조와 파동을 살펴보는 도구입니다. 공식 트레이딩뷰 페이지에서 무료로 사용할 수 있습니다.</p><div class="indicators">__INDICATORS__</div><a class="section-link" href="/indicators/">지표 전체 보기 →</a><a class="section-link" href="https://kr.tradingview.com/u/TeemoBKK/#published-scripts" target="_blank" rel="noopener noreferrer me">트레이딩뷰 전체 지표 보기 ↗</a><p class="note">파동 카운팅과 목표 구간은 진행 중인 가격에 따라 달라질 수 있습니다. 사용 조건과 설정은 각 지표 페이지에서 확인하세요.</p></section>
-<section class="about" aria-labelledby="about-title"><div><div class="sec-head"><h2 id="about-title">TeemoBKK에 대하여</h2></div><p>경제 뉴스를 모으고, 시장을 바라보는 관점을 쓰며, 차트에서 사용하는 지표를 만듭니다.</p><p>뉴스는 시장의 맥락을 살피는 출발점입니다. 해석과 시나리오는 사실과 구분해 기록하겠습니다.</p><a class="section-link" href="/about/">사이트 소개 보기 →</a></div><div><h3>읽기 전에</h3><ul><li>뉴스는 자동 수집한 원문 제목과 출처를 제공합니다.</li><li>시장 관점은 운영자의 개인적인 해석입니다.</li><li>지표는 분석 보조 도구이며 수익을 보장하지 않습니다.</li></ul></div></section>
+<section class="about" aria-labelledby="about-title"><div><div class="sec-head"><h2 id="about-title">TeemoBKK에 대하여</h2></div><p>경제 뉴스를 모으고, 시장을 바라보는 관점을 쓰며, 차트에서 사용하는 지표를 만듭니다. 방콕·파타야 교민과 여행자를 위한 태국 뉴스·맛집 커뮤니티도 함께 운영합니다.</p><p>뉴스는 시장의 맥락을 살피는 출발점입니다. 해석과 시나리오는 사실과 구분해 기록하겠습니다.</p><a class="section-link" href="/about/">사이트 소개 보기 →</a> <a class="section-link" href="/thai/community/">파트너 · 스폰서 문의 →</a></div><div><h3>읽기 전에</h3><ul><li>뉴스는 자동 수집한 원문 제목과 출처를 제공합니다.</li><li>시장 관점은 운영자의 개인적인 해석입니다.</li><li>지표는 분석 보조 도구이며 수익을 보장하지 않습니다.</li></ul></div></section>
 </div>
 </main>
 __FOOTER__
@@ -605,20 +606,42 @@ SUBSTACK_CARD_CSS = (
 def _standalone_page(title: str, description: str, content: str, extra_css: str = "",
                      active: str = "") -> str:
     safe_title = escape(title)
-    safe_description = escape(description)
+    enriched_desc = description
+    if len(str(enriched_desc or "").strip()) < 75:
+        enriched_desc = (
+            f"{description} — TeemoBKK에서 실시간 비트코인·금리·거시 뉴스 한국어 번역, "
+            "시장 관점, 트레이딩뷰 지표, 태국 교민·맛집 정보를 함께 확인하세요."
+        )
+    safe_description = escape(enriched_desc)
+    page_type = "AboutPage" if active == "about" else "CollectionPage"
+    import json as _json
+    ld = _json.dumps({
+        "@context": "https://schema.org",
+        "@type": page_type,
+        "name": f"{title} | TeemoBKK",
+        "description": enriched_desc,
+        "inLanguage": "ko",
+        "publisher": {"@type": "Organization", "name": "TeemoBKK", "url": "https://teemobkk.io/"},
+    }, ensure_ascii=False).replace("</", "<\\/")
     return (
         '<!doctype html><html lang="ko"><head><meta charset="utf-8">'
         '<meta name="viewport" content="width=device-width, initial-scale=1">'
-        '<meta name="description" content="{description}"><title>{title} | TeemoBKK</title>'
+        '<meta name="description" content="{description}">'
+        '<meta name="naver-site-verification" content="1a1d59f0d509531c832bc77876bd676c6855bd44" />'
+        '<link rel="alternate" type="text/plain" href="https://teemobkk.io/llms.txt" title="LLMs.txt">'
+        '<script type="application/ld+json">{ld}</script>'
+        '<title>{title} | TeemoBKK</title>'
         '<style>{shared_css}{extra_css}{page_css}</style>{head_script}</head><body>'
         '<a class="skip" href="#main">본문으로 건너뛰기</a>{header}'
         '<main class="page-main" id="main"><header class="page-head">'
         '<h1 class="page-title">{title}</h1>'
-        '<p class="page-intro">{description}</p></header>{content}'
+        '<p class="page-intro">{intro}</p></header>{content}'
         '<a class="page-back" href="/">← 홈으로</a></main>{footer}</body></html>'
     ).format(
         description=safe_description,
+        intro=escape(description),
         title=safe_title,
+        ld=ld,
         shared_css=theme.shared_css(),
         extra_css=extra_css,
         page_css=theme.SUBPAGE_CSS,

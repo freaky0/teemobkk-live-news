@@ -1836,7 +1836,10 @@ def render(*, public: bool, datadir: str, want_thai: bool, icon_prefix: str, adm
     news_path = ("/thai/news/" if want_thai else "/news/") + ("ko/" if lang == "ko" else "")
     og_url = "https://teemobkk.io" + news_path
     og = ('' if admin else
-          '<meta name="description" content="비트코인·매크로·태국 뉴스를 5분마다 모아 보여주는 실시간 대시보드. 경제지표와 주요 일정 포함.">\n'
+          '<meta name="description" content="비트코인·미국 금리·거시경제·태국 현지 뉴스를 실시간 수집해 한국어 번역과 당일 원화 환산으로 제공하는 TeemoBKK 라이브 뉴스 대시보드입니다.">\n'
+          '<meta name="naver-site-verification" content="1a1d59f0d509531c832bc77876bd676c6855bd44" />\n'
+          '<link rel="alternate" type="text/plain" href="https://teemobkk.io/llms.txt" title="LLMs.txt">\n'
+          '<script type="application/ld+json">{"@context":"https://schema.org","@type":"CollectionPage","name":"TeemoBKK 라이브 뉴스","url":"' + og_url + '","inLanguage":"ko","publisher":{"@type":"Organization","name":"TeemoBKK","url":"https://teemobkk.io/"}}</script>\n'
           '<meta property="og:title" content="TeemoBKK Live News">\n'
           '<meta property="og:description" content="비트코인·매크로·태국 뉴스 실시간 대시보드. 경제지표·연설·실적 일정 포함.">\n'
           '<meta property="og:type" content="website">\n'
