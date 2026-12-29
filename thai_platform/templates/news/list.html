@@ -5,8 +5,18 @@
 <header class="news-heading">
   <p class="hero-label">{% if economic_news %}ECONOMY NEWS{% else %}THAILAND NEWSROOM{% endif %}</p>
   <h1>{% if economic_news %}경제 뉴스{% else %}태국 주요 뉴스{% endif %}</h1>
-  <p>{% if economic_news %}세계 경제와 금융 시장의 주요 소식을 한국어로 모았습니다. 태국 뉴스와 같은 화면에서 이어서 확인하세요.{% else %}방콕과 태국 각지의 주요 소식을 한국어로 모아 전합니다. 지금 필요한 태국 뉴스를 확인하세요.{% endif %}</p>
+  <p>{% if economic_news %}거시경제·금리·주식·원자재·지정학·가상자산 비중을 균형 있게 배분해 한국어로 전합니다.{% else %}방콕과 태국 각지의 주요 소식을 한국어로 모아 전합니다. 지금 필요한 태국 뉴스를 확인하세요.{% endif %}</p>
 </header>
+{% if economic_news %}
+<nav class="news-topic-chips" aria-label="경제 뉴스 빠른 분류" style="display:flex;flex-wrap:wrap;gap:8px;margin:0 0 14px">
+  <a class="btn{% if not category %} primary{% endif %}" href="{% url 'economic-news-list' %}">균형 전체</a>
+  <a class="btn{% if category == '거시경제' %} primary{% endif %}" href="{% url 'economic-news-list' %}?category=%EA%B1%B0%EC%8B%9C%EA%B2%BD%EC%A0%9C">거시경제</a>
+  <a class="btn{% if category == '금리' %} primary{% endif %}" href="{% url 'economic-news-list' %}?category=%EA%B8%88%EB%A6%AC">금리</a>
+  <a class="btn{% if category == '주식·원자재' %} primary{% endif %}" href="{% url 'economic-news-list' %}?category=%EC%A3%BC%EC%8B%9D%C2%B7%EC%9B%90%EC%9E%90%EC%9E%AC">주식·원자재</a>
+  <a class="btn{% if category == 'ETF·수급' %} primary{% endif %}" href="{% url 'economic-news-list' %}?category=ETF%C2%B7%EC%88%98%EA%B8%89">ETF·수급</a>
+  <a class="btn" href="{% url 'news-list' %}?category=%ED%83%9C%EA%B5%AD+%EA%B2%BD%EC%A0%9C">태국 경제 ↗</a>
+</nav>
+{% endif %}
 {% if user.is_active and user.is_staff %}<p><a class="btn" href="{% url 'operator-hidden-news' %}">숨긴 기사 관리</a></p>{% endif %}
 <form method="get" class="news-search" role="search" aria-label="{% if economic_news %}경제 뉴스 검색 및 필터{% else %}뉴스 검색 및 필터{% endif %}">
   {% if economic_news %}<input type="hidden" name="feed" value="global">{% endif %}

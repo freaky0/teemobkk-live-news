@@ -666,3 +666,85 @@ CREATE TABLE settings(name TEXT PRIMARY KEY,value TEXT);''')
         self.assertEqual(rows, [(sha256(recent_link.encode()).hexdigest(), recent_link)])
         self.assertIn('idx_articles_region_status_published', indexes)
         self.assertEqual(mode, 'wal')
+
+    def test_global_economic_news_balances_crypto_geo_macro_and_dedupes(self):
+        from datetime import timedelta
+        from django.utils import timezone
+
+        now = timezone.now()
+        with sqlite3.connect(self.path) as c:
+            c.execute("ALTER TABLE articles ADD COLUMN asset TEXT DEFAULT '시장'")
+        for i in range(15):
+            self.add(
+                f'crypto-{i}',
+                region='글로벌',
+                category='이더리움·알트' if i < 6 else '시장·가격',
+                source='Bitcoin Magazine' if i < 5 else f'CryptoSource{i % 4}',
+                title_ko=(
+                    f'미국 판사, CFTC 단일 주식 영구 선물 승인 차단 {i} - 비트코인 매거진'
+                    if i < 3 else f'비트코인 급등 분석 리포트 {i}호 - 비트코인 매거진'
+                ),
+                published_at=(now - timedelta(minutes=i)).isoformat(),
+            )
+            with sqlite3.connect(self.path) as c:
+                c.execute("UPDATE articles SET asset='BTC' WHERE link=?", (f'https://example.org/crypto-{i}',))
+        macro_titles = [
+            '연준 기준금리 동결 전망과 국채 수익률 반등',
+            '일본은행 추가 인상 가능성에 엔화 강세 전환',
+            '유럽중앙은행 인플레이션 둔화 보고서 발표',
+            '미국 10년물 국채 입찰 수요 예상치 상회',
+            '중국 제조업 구매관리자지수 회복세 뚜렷',
+            '국제유가 원유 재고 감소에 배럴당 2% 상승',
+            '금값 달러 약세와 안전자산 선호로 사상 최고',
+            '뉴욕증시 나스닥 빅테크 실적 기대에 강보합',
+            '독일 자동차 수출 감소로 무역흑자 축소',
+            '글로벌 해운 운임지수 3주 연속 하락세',
+            '영국 소비자물가 상승률 목표치 근접 확인',
+            '호주 원자재 철광석 가격 반등과 광산주 상승',
+        ]
+        for i, title in enumerate(macro_titles):
+            self.add(
+                f'macro-{i}',
+                region='글로벌',
+                category='거시경제',
+                source=f'MacroSource{i % 6}',
+                title_ko=title,
+                published_at=(now - timedelta(minutes=30 + i)).isoformat(),
+            )
+        geo_titles = [
+            '중동 외교 회담 재개 움직임과 휴전 논의',
+            '유엔 안보리 긴급 회의 소집 및 결의안 표결',
+            '동남아 해양 안보 협력 강화 합의문 채택',
+            '북대서양조약기구 방위비 증액 계획 발표',
+            '남미 주요국 통상 갈등 완화 협의 진행',
+            '유럽 에너지 공급망 다변화 정상회담 개최',
+        ]
+        for i, title in enumerate(geo_titles):
+            self.add(
+                f'geo-{i}',
+                region='글로벌',
+                category='지정학',
+                source='SBHNews' if i < 4 else 'Al Jazeera',
+                title_ko=title,
+                published_at=(now - timedelta(minutes=60 + i)).isoformat(),
+            )
+        news.clear_news_cache()
+        page = news.list_articles(page=1, page_size=20, region='글로벌')
+        self.assertEqual(len(page.items), 20)
+        crypto_count = sum(1 for item in page.items if '비트코인' in item['title'] or 'CFTC' in item['title'])
+        geo_count = sum(1 for item in page.items if item['category'] == '지정학')
+        macro_count = sum(1 for item in page.items if item['category'] == '거시경제')
+        self.assertLessEqual(crypto_count, 4)
+        self.assertLessEqual(geo_count, 4)
+        self.assertGreaterEqual(macro_count, 12)
+        for item in page.items:
+            self.assertNotIn(' - 비트코인 매거진', item['title'])
+        from collections import Counter
+        self.assertLessEqual(max(Counter(item['source'] for item in page.items).values()), 2)
+        # Explicit category filter bypasses the balanced cap.
+        filtered = news.list_articles(page=1, page_size=20, region='글로벌', category='이더리움·알트', include_categories=True)
+        self.assertEqual(filtered.total, 6)
+        self.assertEqual(len(filtered.items), 6)
+        # Page 2 does not repeat Page 1 articles.
+        page2 = news.list_articles(page=2, page_size=20, region='글로벌')
+        self.assertFalse({x['id'] for x in page.items} & {x['id'] for x in page2.items})

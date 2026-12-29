@@ -370,6 +370,182 @@ REGION_ALIASES = {
 }
 
 
+_TRAILING_PUBLISHER_RE = re.compile(r'\s+[-|–—]\s+([^|–—-]{2,40})$')
+_CRYPTO_SOURCE_TOKENS = (
+    'bitcoin', 'btc', 'crypto', 'coin', 'ethereum', 'defi', 'the block',
+    'decrypt', 'bloomingbit', 'kucoin', 'binance', 'bitbo', 'weex',
+    'glassnode', 'santiment', 'whale', 'tokenpost', 'messari', 'dailycoin',
+    '코인데스크', '코인니스', '비트코인', '크립토', '데일리코인',
+)
+_CRYPTO_CATEGORIES = frozenset({
+    '이더리움·알트', '스테이블코인', '온체인·기관', '채굴',
+})
+_CRYPTO_TEXT_RE = re.compile(
+    r'bitcoin|비트코인|\bbtc\b|ethereum|이더리움|\beth\b|crypto|크립토|'
+    r'가상자산|가상화폐|암호화폐|solana|솔라나|xrp|리플|stablecoin|스테이블코인|'
+    r'coinbase|코인베이스|binance|바이낸스|defi|디파이|altcoin|알트코인|'
+    r'usdt|usdc|blockchain|블록체인|satoshi|사토시|halving|반감기|'
+    r'dogecoin|도지코인|memecoin|밈코인|hyperliquid|하이퍼리퀴드|'
+    r'microstrategy|비트마인|bitmine|채굴|온체인|on-chain|토큰화|디지털 자산',
+    re.I,
+)
+_GEO_SOURCES = frozenset({'sbhnews', 'al jazeera', 'mehr news', 'isna', 'irna'})
+_MACRO_KEYWORD_RE = re.compile(
+    r'금리|연준|fed\b|fomc|인플레|cpi|pce|gdp|고용|관세|국채|수익률|달러|환율|바트|엔화|'
+    r'유가|원유|천연가스|금값|은값|구리|원자재|증시|주식|s&p|나스닥|nasdaq|다우|코스피|니케이|'
+    r'실적|배당|ipo|인수|합병|중앙은행|boj|ecb|무역|수출|수입|부동산|은행|대출|펀드|etf',
+    re.I,
+)
+_GLOBAL_MAX_CRYPTO_PER_PAGE = 4
+_GLOBAL_MAX_GEO_PER_PAGE = 4
+_GLOBAL_MAX_PER_SOURCE_PER_PAGE = 2
+_GLOBAL_POOL_MAX_ROWS = 600
+
+
+def clean_title(title, source=''):
+    """Strip redundant trailing publisher suffixes like ' - 비트코인 매거진'."""
+    text = strip_tags(title or '').strip()
+    match = _TRAILING_PUBLISHER_RE.search(text)
+    if not match:
+        return text
+    suffix = match.group(1).strip()
+    prefix = text[:match.start()].strip()
+    if len(prefix) < 12:
+        return text
+    norm_suffix = _normalized_text(suffix)
+    norm_source = _normalized_text(source)
+    if not norm_suffix:
+        return text
+    is_known_suffix = (
+        (norm_source and (norm_suffix in norm_source or norm_source in norm_suffix))
+        or any(tok in suffix.lower() for tok in (
+            'news', 'times', 'post', 'magazine', 'finance', 'yahoo', 'kucoin',
+            'bitbo', 'coin', 'crypto', '매거진', '코인', '브리핑', '파이낸스',
+            '프라임엑스비티', '블루밍비트', '토큰포스트', '저널', '리포트', '트레이딩뷰',
+        ))
+    )
+    return prefix if is_known_suffix else text
+
+
+def _global_topic_bucket(row):
+    """Classify a global article row into 'crypto', 'geo', or 'macro'."""
+    row_keys = row.keys()
+    asset = (row['asset'] if 'asset' in row_keys else '') or ''
+    category = (row['category'] or '').strip()
+    source = ((row['original_source'] or row['source'] or '')).strip().lower()
+    title = (row['title_ko'] or '').strip()
+    if asset.upper() in {'BTC', 'ETH', 'SOL', 'XRP'} or category in _CRYPTO_CATEGORIES:
+        return 'crypto'
+    if any(tok in source for tok in _CRYPTO_SOURCE_TOKENS):
+        return 'crypto'
+    if _CRYPTO_TEXT_RE.search(title):
+        return 'crypto'
+    if category == '지정학' or (source in _GEO_SOURCES and not _MACRO_KEYWORD_RE.search(title)):
+        return 'geo'
+    return 'macro'
+
+
+def _title_tokens(title):
+    cleaned = clean_title(title)
+    return {tok for tok in re.findall(r'[0-9A-Za-z가-힣]{2,}', cleaned.lower()) if len(tok) >= 2}
+
+
+def _is_near_duplicate_title(title, seen_titles, seen_token_sets):
+    norm = _normalized_text(clean_title(title))
+    if not norm:
+        return False
+    prefix = norm[:28]
+    if len(prefix) >= 24 and prefix in seen_titles:
+        return True
+    tokens = _title_tokens(title)
+    if len(tokens) >= 4:
+        for prev in seen_token_sets:
+            union = len(tokens | prev)
+            if union and len(tokens & prev) / union >= 0.72:
+                return True
+    return False
+
+
+def _select_balanced_global(conn, fields, clause, params, skip=0, limit=20):
+    """Select balanced global economic articles with topic/source caps and dedupe."""
+    pool_size = _GLOBAL_POOL_MAX_ROWS if (skip + limit) <= _GLOBAL_POOL_MAX_ROWS else min((skip + limit) * 2, 1200)
+    pool = _select_visible(conn, fields, clause, params, skip=0, limit=pool_size)
+    if not pool:
+        return []
+
+    # Deduplicate near-identical headlines while preserving newest-first order.
+    unique_rows = []
+    seen_prefixes = set()
+    seen_token_sets = []
+    for row in pool:
+        title = row['title_ko'] or ''
+        if _is_near_duplicate_title(title, seen_prefixes, seen_token_sets):
+            continue
+        norm = _normalized_text(clean_title(title))
+        if len(norm) >= 24:
+            seen_prefixes.add(norm[:28])
+        toks = _title_tokens(title)
+        if len(toks) >= 4:
+            seen_token_sets.append(toks)
+        unique_rows.append((row, _global_topic_bucket(row)))
+
+    buckets = {'macro': [], 'geo': [], 'crypto': []}
+    for row, bucket in unique_rows:
+        buckets[bucket].append(row)
+
+    # Assign into deterministic pages of `page_size` so page 1 and page 2 never overlap.
+    page_size = max(1, min(int(limit), 20))
+    needed_total = skip + page_size
+    arranged = []
+    used_links = set()
+
+    while len(arranged) < needed_total:
+        page_rows = []
+        source_counts = {}
+        bucket_counts = {'macro': 0, 'geo': 0, 'crypto': 0}
+
+        def pick_from(bucket_name, quota, ignore_source_cap=False):
+            picked = 0
+            for candidate in buckets[bucket_name]:
+                if len(page_rows) >= page_size or bucket_counts[bucket_name] >= quota:
+                    break
+                link = candidate['link']
+                if link in used_links:
+                    continue
+                src = (candidate['original_source'] or candidate['source'] or '').strip().lower()
+                if not ignore_source_cap and src and source_counts.get(src, 0) >= _GLOBAL_MAX_PER_SOURCE_PER_PAGE:
+                    continue
+                used_links.add(link)
+                page_rows.append(candidate)
+                bucket_counts[bucket_name] += 1
+                if src:
+                    source_counts[src] = source_counts.get(src, 0) + 1
+                picked += 1
+            return picked
+
+        macro_target = max(0, page_size - _GLOBAL_MAX_CRYPTO_PER_PAGE - _GLOBAL_MAX_GEO_PER_PAGE)
+        pick_from('macro', macro_target)
+        pick_from('geo', _GLOBAL_MAX_GEO_PER_PAGE)
+        pick_from('crypto', _GLOBAL_MAX_CRYPTO_PER_PAGE)
+
+        # Backfill remaining slots: macro first, then geo, then crypto.
+        for bname in ('macro', 'geo', 'crypto'):
+            if len(page_rows) >= page_size:
+                break
+            pick_from(bname, page_size)
+        for bname in ('macro', 'geo', 'crypto'):
+            if len(page_rows) >= page_size:
+                break
+            pick_from(bname, page_size, ignore_source_cap=True)
+
+        if not page_rows:
+            break
+        page_rows.sort(key=lambda r: (r['published_at'] or '', r['link']), reverse=True)
+        arranged.extend(page_rows)
+
+    return arranged[skip:skip + limit]
+
+
 def projection_fields(conn, include_full_text=False):
     columns={row['name'] for row in conn.execute('PRAGMA table_info(articles)')}
     source_url=(
@@ -384,7 +560,8 @@ def projection_fields(conn, include_full_text=False):
         video="CASE WHEN safe_url(a.video_url)=1 AND lower(a.video_url) LIKE 'https://%' THEN a.video_url ELSE '' END AS video_url"
     else:
         video="'' AS video_url"
-    fields=FIELDS+','+source_url+','+image+','+video
+    asset_col = "a.asset AS asset" if 'asset' in columns else "'' AS asset"
+    fields=FIELDS+','+asset_col+','+source_url+','+image+','+video
     if include_full_text:
         full_text="a.full_text_ko" if 'full_text_ko' in columns else "''"
         fields+=','+full_text+' AS full_text'
@@ -433,12 +610,13 @@ def project(row):
     if published and timezone.is_naive(published):
         published=published.replace(tzinfo=dt_timezone.utc)
     video=project_video(row['video_url'] or '')
-    title=strip_tags(row['title_ko']).strip()
+    source=(row['original_source'] or row['source'] or '').strip()
+    title=clean_title(row['title_ko'], source=source)
     article = {
         'id':public_id(row['link']),
         'title':title,
         'summary':clean_summary(title,row['summary_ko'] or ''),
-        'source':(row['original_source'] or row['source'] or '').strip(),
+        'source':source,
         'category':(row['category'] or '').strip(),
         'published_at':published,
         'source_url':row['source_url'],
@@ -490,7 +668,10 @@ def list_articles(page=1,query='',page_size=20,category='',region_group='',inclu
                 params.extend((needle,needle))
         clause=' AND '.join(conditions)
         total=_exact_visible_count(conn,clause,params,extra=hidden_extra)
-        rows=_select_visible(conn,fields,clause,params,skip=(page-1)*page_size,limit=page_size)
+        if region=='글로벌' and not query and not category:
+            rows=_select_balanced_global(conn,fields,clause,params,skip=(page-1)*page_size,limit=page_size)
+        else:
+            rows=_select_visible(conn,fields,clause,params,skip=(page-1)*page_size,limit=page_size)
         region_groups=REGION_GROUPS if region=='태국' else ()
         return NewsPage([project(row) for row in rows],total,page,page_size,categories,category,region_groups,region_group)
 
