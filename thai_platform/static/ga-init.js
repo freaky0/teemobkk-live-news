@@ -18,6 +18,8 @@ document.addEventListener("click", (e) => {
     gtag("event", "affiliate_click", { partner: "tradingview", link_url: href });
   } else if (href.includes("mg7UmOOAw1")) {
     gtag("event", "affiliate_click", { partner: "mexc", link_url: href });
+  } else if (href.includes("myrealt.rip/")) {
+    gtag("event", "affiliate_click", { partner: "myrealtrip", link_url: href });
   }
 });
 
