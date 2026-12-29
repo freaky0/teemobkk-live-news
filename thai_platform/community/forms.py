@@ -2,7 +2,7 @@ from django import forms
 from .models import BoardCategory
 from .places import validate_external_place_url
 from .post_media import MAX_POST_IMAGES, sanitize_post_image, validate_post_image_url
-REGIONS = [("bangkok", "방콕"), ("chiangmai", "치앙마이"), ("phuket", "푸껫"), ("common", "지역 공통")]
+REGIONS = [("bangkok", "방콕"), ("pattaya", "파타야"), ("chiangmai", "치앙마이"), ("phuket", "푸껫"), ("common", "지역 공통")]
 CATEGORIES = [("notice", "공지"), ("free", "자유게시판"), ("questions", "질문/답변"), ("market", "중고게시판"), ("jobs", "구인구직"), ("foodtravel", "맛집/여행지"), ("living", "생활 질문"), ("visa", "비자·체류"), ("travel", "교통·여행")]
 
 

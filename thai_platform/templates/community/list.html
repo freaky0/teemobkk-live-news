@@ -34,6 +34,12 @@
   <a class="btn{% if active_tab == value %} primary{% endif %}" href="{% url 'post-list' %}?category={{ value }}"{% if active_tab == value %} aria-current="page"{% endif %}>{{ label }}</a>
   {% endfor %}
 </nav>
+<nav class="region-chips" aria-label="지역 빠른 필터">
+  <a class="chip{% if not region %} is-active{% endif %}" href="{% url 'post-list' %}{% if category %}?category={{ category|urlencode }}{% endif %}">전체 지역</a>
+  {% for value, label in regions %}{% if value != 'common' %}
+  <a class="chip{% if region == value %} is-active{% endif %}" href="{% url 'post-list' %}?{% if category %}category={{ category|urlencode }}&{% endif %}region={{ value }}">{{ label }}</a>
+  {% endif %}{% endfor %}
+</nav>
 <form class="filters" method="get" aria-label="게시글 검색과 필터">
   <input type="hidden" id="category" name="category" value="{{ category }}">
   <div class="field grow">

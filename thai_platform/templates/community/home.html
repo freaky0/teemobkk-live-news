@@ -146,7 +146,7 @@
         {% endif %}
         <div class="home-question-copy">
           <a class="home-question-title" href="{% url 'post-detail' post.pk %}">{{ post.display_title }}</a>
-          <p class="home-question-meta"><span>{{ post.get_category_display }}</span><span>{% if post.region == 'pattaya' %}파타야{% else %}{{ post.get_region_display }}{% endif %}</span><span>{{ post.created_at|date:'Y.m.d' }}</span>{% if post.has_resolution_status %}<span>{{ post.get_resolution_display }}</span>{% endif %}</p>
+          <p class="home-question-meta"><span>{{ post.get_category_display }}</span><span>{% if post.region == 'pattaya' %}파타야{% else %}{{ post.get_region_display }}{% endif %}</span>{% if post.place_note %}<span class="home-question-note">{{ post.place_note|truncatechars:26 }}</span>{% endif %}<span>{{ post.created_at|date:'Y.m.d' }}</span>{% if post.has_resolution_status %}<span>{{ post.get_resolution_display }}</span>{% endif %}</p>
         </div>
         {% if post.helpful_count > 0 %}<span class="home-question-helpful">도움 {{ post.helpful_count }}</span>{% endif %}
       </li>

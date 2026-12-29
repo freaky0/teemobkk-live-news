@@ -171,3 +171,7 @@ input[type="file"]{min-height:52px;padding:8px}
 .partner-copy-row .btn{min-height:36px;padding:6px 12px;font-size:.82rem}
 .partner-form{display:grid;gap:12px}
 .partner-form textarea{min-height:108px}
+.region-chips{display:flex;flex-wrap:wrap;gap:6px;margin:-6px 0 14px}
+.region-chips .chip{display:inline-flex;align-items:center;min-height:34px;padding:4px 12px;border:1px solid var(--color-border-default);border-radius:999px;background:var(--color-bg-surface);font-size:.83rem;font-weight:650;color:var(--color-text-muted);text-decoration:none}
+.region-chips .chip:hover{border-color:var(--color-action-primary);color:var(--color-text-primary);text-decoration:none}
+.region-chips .chip.is-active{background:var(--color-action-primary);border-color:var(--color-action-primary);color:var(--color-text-on-primary)}
