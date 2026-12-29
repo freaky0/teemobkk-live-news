@@ -1108,3 +1108,58 @@
   border-left: 3px solid var(--color-accent-warm);
   background: var(--color-bg-subtle);
 }
+
+
+/* Compact sidebar booking chips + full-width balanced bookings grid */
+.home-quick-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 0.45rem;
+  width: 100%;
+}
+.home-quick-grid .btn {
+  min-height: 36px;
+  padding: 6px 8px;
+  font-size: 0.82rem;
+  white-space: nowrap;
+}
+.home-bookings {
+  margin-block: clamp(1rem, 2.5vw, 1.75rem);
+}
+.home-bookings .home-questions-head {
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0.5rem 1rem;
+}
+.home-bookings-grid {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 0.6rem;
+}
+.home-booking-card {
+  display: grid;
+  gap: 0.25rem;
+  padding: 0.8rem 0.9rem;
+  border: 1px solid var(--color-border-default);
+  border-radius: 10px;
+  background: var(--color-bg-surface);
+  text-decoration: none;
+}
+.home-booking-card:hover {
+  border-color: var(--color-action-primary);
+  text-decoration: none;
+}
+.home-booking-card span {
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--color-text-muted);
+}
+.home-booking-card strong {
+  font-size: 0.9rem;
+  line-height: 1.35;
+}
+@media (max-width: 960px) {
+  .home-bookings-grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
