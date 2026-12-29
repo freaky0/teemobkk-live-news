@@ -1,4 +1,4 @@
-{% extends 'base.html' %}{% load static %}{% block content %}
+{% extends 'base.html' %}{% load static post_body %}{% block content %}
 <section class="hero home-hero" aria-labelledby="home-title">
   <img src="{% static 'assets/cat-hero.webp' %}" alt="태국 모자와 카메라를 쓴 고양이의 방콕 일러스트">
   <div class="hero-copy home-hero-copy">
@@ -121,13 +121,20 @@
     </div>
     <ul class="home-question-list">
       {% for post in community_posts %}
-      <li class="home-question-item">
+      {% with thumb=post|community_thumbnail %}
+      <li class="home-question-item{% if thumb %} has-thumb{% endif %}">
+        {% if thumb %}
+        <a class="home-question-thumb-link" href="{% url 'post-detail' post.pk %}" aria-label="{{ post.display_title }} 보기">
+          <img class="home-question-thumb" src="{{ thumb }}" alt="{{ post.display_title }} 대표 사진" loading="lazy" decoding="async" referrerpolicy="no-referrer">
+        </a>
+        {% endif %}
         <div class="home-question-copy">
           <a class="home-question-title" href="{% url 'post-detail' post.pk %}">{{ post.display_title }}</a>
-          <p class="home-question-meta"><span>{{ post.get_category_display }}</span><span>{{ post.get_region_display }}</span><span>{{ post.created_at|date:'Y.m.d' }}</span>{% if post.has_resolution_status %}<span>{{ post.get_resolution_display }}</span>{% endif %}</p>
+          <p class="home-question-meta"><span>{{ post.get_category_display }}</span><span>{% if post.region == 'pattaya' %}파타야{% else %}{{ post.get_region_display }}{% endif %}</span><span>{{ post.created_at|date:'Y.m.d' }}</span>{% if post.has_resolution_status %}<span>{{ post.get_resolution_display }}</span>{% endif %}</p>
         </div>
-        <span class="home-question-helpful">도움 {{ post.helpful_count }}</span>
+        {% if post.helpful_count > 0 %}<span class="home-question-helpful">도움 {{ post.helpful_count }}</span>{% endif %}
       </li>
+      {% endwith %}
       {% empty %}
       <li class="home-question-empty">
         <div>

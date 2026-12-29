@@ -1012,3 +1012,48 @@
     align-self: flex-start;
   }
 }
+
+
+/* Home community feed thumbnails */
+.home-question-item {
+  border-top: 1px solid var(--color-border-default);
+}
+.home-question-item:first-child {
+  border-top: 0;
+}
+.home-question-item.has-thumb {
+  display: grid;
+  grid-template-columns: 112px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 0.9rem;
+}
+.home-question-thumb-link {
+  display: block;
+  width: 112px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--color-border-default) 85%, transparent);
+  background: var(--color-bg-subtle);
+}
+.home-question-thumb {
+  display: block;
+  width: 112px;
+  height: 72px;
+  object-fit: cover;
+}
+@media (max-width: 600px) {
+  .home-question-item.has-thumb {
+    grid-template-columns: 88px minmax(0, 1fr);
+    gap: 0.7rem;
+  }
+  .home-question-thumb-link {
+    width: 88px;
+  }
+  .home-question-thumb {
+    width: 88px;
+    height: 60px;
+  }
+  .home-question-item.has-thumb .home-question-helpful {
+    display: none;
+  }
+}

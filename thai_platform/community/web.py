@@ -178,12 +178,16 @@ def home(request):
         default=Value(1),
         output_field=IntegerField(),
     )
-    posts = all_posts.annotate(_home_priority=recent_priority).order_by(
-        '_home_priority', '-created_at', '-pk'
-    )[:5]
-    helpful_posts = all_posts.filter(helpful_count__gt=0).order_by(
-        '-helpful_count', '-created_at', '-pk'
-    )[:5]
+    posts = with_post_images(
+        all_posts.annotate(_home_priority=recent_priority).order_by(
+            '_home_priority', '-created_at', '-pk'
+        )[:5]
+    )
+    helpful_posts = with_post_images(
+        all_posts.filter(helpful_count__gt=0).order_by(
+            '-helpful_count', '-created_at', '-pk'
+        )[:5]
+    )
     feed_mode = 'helpful' if request.GET.get('feed') == 'helpful' else 'recent'
     context = {
         "posts": posts,
