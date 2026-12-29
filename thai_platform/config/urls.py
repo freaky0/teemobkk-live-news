@@ -17,6 +17,7 @@ urlpatterns = [
     path("sitemap-news-<int:part>.xml", sitemap_news_xml, name="sitemap-news"),
     path("sitemap-community-<int:part>.xml", sitemap_community_xml, name="sitemap-community"),
     path("health/", lambda request: JsonResponse({"status": "ok", "service": "teemobkk-post"})),
+    path("partner-inquiry/", web.partner_inquiry, name="partner-inquiry"),
     path("admin/", admin.site.urls),
     path("accounts/login/options/", member_views.login_choice, name="login-options"),
     path("accounts/login/", member_views.MemberPasswordLoginView.as_view(), name="member-login"),

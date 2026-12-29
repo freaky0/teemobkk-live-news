@@ -4,6 +4,45 @@ const dialog=document.querySelector('#report-dialog');let trigger;
 document.querySelector('[data-open-report]')?.addEventListener('click',e=>{trigger=e.currentTarget;dialog.showModal();document.querySelector('#report-title').focus();});
 document.querySelector('[data-close-report]')?.addEventListener('click',()=>dialog.close());
 dialog?.addEventListener('close',()=>trigger?.focus());
+const partnerDialog=document.querySelector('#partner-dialog');let partnerTrigger;
+document.querySelectorAll('[data-open-partner]').forEach(btn=>btn.addEventListener('click',e=>{
+  if(!partnerDialog)return;
+  partnerTrigger=e.currentTarget;
+  partnerDialog.showModal();
+  partnerDialog.querySelector('#partner-title')?.focus();
+}));
+document.querySelector('[data-close-partner]')?.addEventListener('click',()=>partnerDialog?.close());
+partnerDialog?.addEventListener('close',()=>partnerTrigger?.focus());
+partnerDialog?.addEventListener('click',e=>{if(e.target===partnerDialog)partnerDialog.close();});
+document.querySelector('[data-copy-partner-email]')?.addEventListener('click',async()=>{
+  const copyStatus=document.querySelector('[data-partner-copy-status]');
+  try{
+    if(navigator.clipboard?.writeText){await navigator.clipboard.writeText('admin@teemobkk.io');if(copyStatus)copyStatus.textContent='복사되었습니다!';return;}
+  }catch{}
+  if(copyStatus)copyStatus.textContent='admin@teemobkk.io';
+});
+const partnerForm=document.querySelector('[data-partner-form]');
+partnerForm?.addEventListener('submit',async e=>{
+  e.preventDefault();
+  const statusEl=partnerForm.querySelector('[data-partner-status]');
+  const submitBtn=partnerForm.querySelector('button[type="submit"]');
+  if(statusEl)statusEl.textContent='전송 중...';
+  if(submitBtn)submitBtn.disabled=true;
+  try{
+    const resp=await fetch(partnerForm.action,{method:'POST',body:new FormData(partnerForm),headers:{'X-Requested-With':'XMLHttpRequest'}});
+    const data=await resp.json().catch(()=>({}));
+    if(resp.ok&&data.ok){
+      partnerForm.reset();
+      if(statusEl)statusEl.textContent='문의가 정상 접수되었습니다. 빠르게 회신드리겠습니다!';
+    }else{
+      if(statusEl)statusEl.textContent=data.error||'전송하지 못했습니다. admin@teemobkk.io로 보내주세요.';
+    }
+  }catch{
+    if(statusEl)statusEl.textContent='네트워크 오류입니다. admin@teemobkk.io로 보내주세요.';
+  }finally{
+    if(submitBtn)submitBtn.disabled=false;
+  }
+});
 document.querySelectorAll('form[data-confirm]').forEach(f=>f.addEventListener('submit',e=>{if(!confirm(f.dataset.confirm))e.preventDefault();}));
 function removeFailedNewsImage(image){if(!(image instanceof HTMLImageElement)||!image.classList.contains('news-image'))return;const item=image.closest('.news-item');const thumbnail=image.closest('.news-thumbnail');image.remove();if(item?.classList.contains('has-video'))thumbnail?.classList.add('no-poster');else{thumbnail?.remove();item?.classList.remove('has-image');}}
 function showFailedCommunityImage(image){if(!(image instanceof HTMLImageElement)||!image.classList.contains('community-post-image'))return;const media=image.closest('.community-post-media');if(!media||media.classList.contains('is-unavailable'))return;image.remove();media.classList.add('is-unavailable');const fallback=document.createElement('span');fallback.className='community-image-fallback';fallback.textContent='사진을 불러올 수 없습니다';media.append(fallback);}

@@ -7,7 +7,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db.models import Q, Prefetch, Count, Exists, OuterRef, Value, BooleanField, Case, IntegerField, When
 from django.shortcuts import get_object_or_404, redirect, render
-from django.http import Http404, HttpResponse
+from django.http import Http404, HttpResponse, JsonResponse
 from django.db import transaction
 from rest_framework.exceptions import PermissionDenied as APIPermissionDenied, NotFound as APINotFound
 from django.urls import reverse
@@ -85,6 +85,39 @@ def _load_fx_bar():
         except Exception:
             continue
     return None
+
+
+@require_POST
+def partner_inquiry(request):
+    """Accept sponsor/partner inquiries without DB migration; append to JSONL."""
+    from datetime import datetime, timezone
+    name = str(request.POST.get("name") or "").strip()[:120]
+    contact = str(request.POST.get("contact") or "").strip()[:160]
+    kind = str(request.POST.get("kind") or "기타").strip()[:40]
+    message = str(request.POST.get("message") or "").strip()[:2000]
+    source_url = str(request.POST.get("source_url") or "")[:300]
+    if not name or not contact or len(message) < 5:
+        return JsonResponse(
+            {"ok": False, "error": "업체명/이름, 연락처, 문의 내용(5자 이상)을 모두 입력해 주세요."},
+            status=400,
+        )
+    record = {
+        "ts": datetime.now(timezone.utc).isoformat(),
+        "name": name,
+        "contact": contact,
+        "kind": kind,
+        "message": message,
+        "source_url": source_url,
+    }
+    store = Path("/var/lib/teemobkk-post-preview/partner_inquiries.jsonl")
+    if not store.parent.exists():
+        store = Path(__file__).resolve().parent.parent / "partner_inquiries.jsonl"
+    try:
+        with store.open("a", encoding="utf-8") as fh:
+            fh.write(json.dumps(record, ensure_ascii=False) + "\n")
+    except OSError:
+        return JsonResponse({"ok": False, "error": "일시적인 저장 오류입니다. 이메일(admin@teemobkk.io)로 보내주세요."}, status=500)
+    return JsonResponse({"ok": True})
 
 
 def with_post_images(queryset):

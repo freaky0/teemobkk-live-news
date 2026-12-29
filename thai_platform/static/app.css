@@ -167,3 +167,7 @@ input[type="file"]{min-height:52px;padding:8px}
 .related-card-body strong{font-size:.94rem;line-height:1.4}
 .related-card-body .meta{margin:0;font-size:.8rem}
 @media(max-width:720px){.fx-strip .fx-link{margin-left:0}.related-grid{grid-template-columns:1fr}.partner-banner .btn,.cta-box .actions{width:100%}}
+.partner-copy-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;margin:12px 0 16px;padding:10px 12px;border-radius:9px;background:var(--color-bg-subtle)}
+.partner-copy-row .btn{min-height:36px;padding:6px 12px;font-size:.82rem}
+.partner-form{display:grid;gap:12px}
+.partner-form textarea{min-height:108px}
