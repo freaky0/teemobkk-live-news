@@ -1,4 +1,6 @@
 from urllib.parse import urlencode
+import json
+from pathlib import Path
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.core.exceptions import PermissionDenied, ValidationError
@@ -54,6 +56,35 @@ BOARD_COPY = {
     "visa": ("비자·체류", "태국 관광·교육·DTV·은퇴 비자 연장, TM.30, 90일 신고 등 체류 절차와 최신 실전 후기를 함께 확인하세요."),
     "travel": ("교통·여행", "BTS·MRT·그랩 이용 팁부터 공항 이동, 근교 여행지, 지역별 교통 정보까지 태국 여행에 바로 쓰는 정보를 모았습니다."),
 }
+
+
+def _load_fx_bar():
+    """Read daily KRW exchange rates from the shared collector cache (no network, fail-open)."""
+    candidates = (
+        Path("/opt/teemo-live-news/fx_rates_krw.json"),
+        Path(__file__).resolve().parent.parent.parent / "fx_rates_krw.json",
+    )
+    for path in candidates:
+        try:
+            if not path.is_file():
+                continue
+            raw = json.loads(path.read_text(encoding="utf-8"))
+            rates = raw.get("krw_per_unit") or {}
+            thb = float(rates.get("THB") or 0)
+            if thb <= 0:
+                continue
+            return {
+                "date": str(raw.get("date") or ""),
+                "thb": f"{thb:.1f}",
+                "thb_100": f"{round(thb * 100):,}",
+                "thb_1000": f"{round(thb * 1000):,}",
+                "usd": f"{round(float(rates.get('USD') or 0)):,}" if rates.get("USD") else "",
+                "cny": f"{round(float(rates.get('CNY') or 0), 1)}" if rates.get("CNY") else "",
+                "jpy_100": f"{round(float(rates.get('JPY') or 0) * 100):,}" if rates.get("JPY") else "",
+            }
+        except Exception:
+            continue
+    return None
 
 
 def with_post_images(queryset):
@@ -258,6 +289,7 @@ def post_list(request):
             "board_description": board_description,
             "list_query": "?" + request.GET.urlencode(),
             "filter_query": keep.urlencode(),
+            "fx_bar": _load_fx_bar(),
         },
         title="태국 교민 커뮤니티 | TeemoBKK POST",
         description=board_description,
@@ -341,9 +373,18 @@ def post_detail(request, pk):
         image for image in post.images.all()
         if (image.image_url or reverse('post-image', args=[image.pk])) not in body
     ]
+    related_base = services.public_posts(request.user).exclude(pk=post.pk)
+    same_cat = related_base.filter(category=post.category)
+    related_posts = list(with_post_images(same_cat.filter(region=post.region).order_by('-created_at', '-pk'))[:3])
+    if len(related_posts) < 3:
+        seen_pks = {item.pk for item in related_posts}
+        extra = with_post_images(same_cat.exclude(pk__in=seen_pks).order_by('-created_at', '-pk'))[: 3 - len(related_posts)]
+        related_posts.extend(extra)
     return render_seo(request, "community/detail.html", {
         "post": post,
         "gallery_images": gallery_images,
+        "related_posts": related_posts,
+        "fx_bar": _load_fx_bar(),
         "has_resolution_status": post.has_resolution_status,
         "create_category": services.canonical_life_category(post.category),
         "comments": comments,

@@ -13,6 +13,18 @@
   </div>
   <p>{{ board_description }}</p>
 </div>
+{% if fx_bar %}
+<div class="fx-strip" role="region" aria-label="오늘의 환율 요약">
+  <span class="fx-badge">오늘 환율 {{ fx_bar.date }}</span>
+  <span><strong>1바트</strong> {{ fx_bar.thb }}원</span>
+  <span><strong>100바트</strong> {{ fx_bar.thb_100 }}원</span>
+  <span><strong>1,000바트</strong> {{ fx_bar.thb_1000 }}원</span>
+  {% if fx_bar.usd %}<span><strong>1달러</strong> {{ fx_bar.usd }}원</span>{% endif %}
+  {% if fx_bar.jpy_100 %}<span><strong>100엔</strong> {{ fx_bar.jpy_100 }}원</span>{% endif %}
+  {% if fx_bar.cny %}<span><strong>1위안</strong> {{ fx_bar.cny }}원</span>{% endif %}
+  <a class="fx-link" href="{% url 'news-list' %}">태국 핵심 뉴스 보기 ›</a>
+</div>
+{% endif %}
 {% if user.is_active and user.is_staff %}
 <p><a class="btn" href="{% url 'operator-hidden-posts' %}">숨긴 게시글 관리</a></p>
 {% endif %}
@@ -80,4 +92,11 @@
   {% if page_obj.has_next %}<a class="btn" href="?{{ filter_query }}&page={{ page_obj.next_page_number }}">다음</a>{% endif %}
 </nav>
 {% endif %}
+<section class="partner-banner" aria-label="파트너 및 입점 안내">
+  <div>
+    <strong>태국 한인 식당 · 병원 · 비자 · 부동산 · 골프 파트너십</strong>
+    <p>방콕·파타야·치앙마이·푸껫 실사용자에게 검증된 업소·서비스를 상단 스폰서 슬롯으로 소개합니다.</p>
+  </div>
+  <a class="btn primary" href="mailto:admin@teemobkk.io?subject=%5BTeemoBKK%5D%20%ED%8C%8C%ED%8A%B8%EB%84%88%C2%B7%EC%8A%A4%ED%8F%B0%EC%84%9C%20%EB%AC%B8%EC%9D%98">입점·제휴 문의</a>
+</section>
 {% endblock %}

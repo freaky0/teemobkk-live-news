@@ -149,3 +149,21 @@ input[type="file"]{min-height:52px;padding:8px}
 .community-post-row .map-preview{display:flex;align-items:center}
 .community-post-row .map-preview .btn{min-height:38px;padding:7px 12px}
 @media(max-width:600px){.community-post-row.has-image{grid-template-columns:minmax(88px,.55fr) minmax(0,1fr);gap:12px}.community-post-row .community-post-media img{border-radius:8px}.community-post-row .place-details{padding:10px}}
+
+
+/* Retention & monetization widgets (v1) */
+.fx-strip{display:flex;flex-wrap:wrap;align-items:center;gap:8px 16px;padding:12px 16px;margin:0 0 18px;border:1px solid var(--color-border-default);border-radius:12px;background:var(--color-bg-surface);font-size:.88rem}
+.fx-badge{display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;background:var(--color-action-primary);color:var(--color-text-on-primary);font-size:.76rem;font-weight:750}
+.fx-strip .fx-link{margin-left:auto;font-weight:750;color:var(--color-action-accent,var(--color-action-primary));white-space:nowrap}
+.partner-banner,.cta-box{display:flex;align-items:center;justify-content:space-between;gap:16px;flex-wrap:wrap;margin:24px 0;padding:18px 20px;border:1px solid var(--color-border-default);border-left:4px solid var(--color-accent-warm);border-radius:12px;background:var(--color-bg-subtle)}
+.partner-banner p,.cta-box p{margin:4px 0 0;color:var(--color-text-muted);font-size:.9rem}
+.related-grid-section{margin:28px 0 12px}
+.related-grid-section h2{margin:0 0 14px;font-size:1.15rem}
+.related-grid{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:14px}
+.related-card{display:flex;flex-direction:column;border:1px solid var(--color-border-default);border-radius:12px;overflow:hidden;background:var(--color-bg-surface);text-decoration:none}
+.related-card:hover{text-decoration:none;border-color:var(--color-action-primary)}
+.related-card img{width:100%;aspect-ratio:16/10;object-fit:cover;background:var(--color-bg-subtle)}
+.related-card-body{padding:12px;display:grid;gap:6px}
+.related-card-body strong{font-size:.94rem;line-height:1.4}
+.related-card-body .meta{margin:0;font-size:.8rem}
+@media(max-width:720px){.fx-strip .fx-link{margin-left:0}.related-grid{grid-template-columns:1fr}.partner-banner .btn,.cta-box .actions{width:100%}}
