@@ -268,7 +268,45 @@ __SHARED_THEME_CSS__
 .skip{position:fixed;left:16px;top:16px;z-index:60;transform:translateY(-160%);padding:11px 16px;border-radius:2px;background:var(--accent);color:#ffffff;font-weight:700;transition:transform .15s ease}
 .skip:focus,.skip:focus-visible{transform:none}
 .skip:focus-visible{outline:3px solid var(--text);outline-offset:2px}
-.partner-tools{margin:24px 0 12px;padding:18px 20px;border:1px solid var(--line,rgba(0,0,0,.12));border-left:3px solid var(--accent);border-radius:10px;background:var(--surface2,rgba(0,0,0,.03))}.partner-tools h3{margin:0 0 6px;font-size:1.05rem}.partner-tools .hero-actions{margin-top:12px}
+/* Broadsheet editorial desk (FT x Bloomberg x Semafor inspired) */
+.bs-masthead{padding:clamp(28px,4vw,52px) 0 clamp(22px,3vw,32px);border-bottom:2px solid var(--text);display:grid;grid-template-columns:minmax(0,1fr) auto;gap:16px 32px;align-items:end}
+.bs-masthead h1{margin:0;font-size:clamp(2.4rem,5.2vw,4.35rem);line-height:1.03;letter-spacing:-.045em;font-weight:850;max-width:14ch}
+.bs-masthead h1 .hl{color:var(--accent)}
+.bs-lead{margin:12px 0 0;max-width:52ch;font-size:1.02rem;line-height:1.6;color:var(--muted)}
+.bs-masthead-cta{display:flex;flex-direction:column;align-items:flex-end;gap:10px}
+.bs-masthead-cta .button{white-space:nowrap}
+.bs-masthead-sub{font-size:.86rem;color:var(--muted);text-decoration:underline;text-underline-offset:4px}
+.bs-desk{display:grid;grid-template-columns:minmax(0,1.72fr) minmax(270px,1fr);gap:0;border-bottom:1px solid var(--line,rgba(0,0,0,.14))}
+.bs-col-main{padding:clamp(22px,3vw,34px) clamp(0px,3vw,36px) clamp(24px,3vw,36px) 0;min-width:0}
+.bs-col-rail{padding:clamp(22px,3vw,34px) 0 clamp(24px,3vw,36px) clamp(0px,3vw,32px);border-left:1px solid var(--line,rgba(0,0,0,.14));min-width:0;display:flex;flex-direction:column;gap:22px}
+.bs-rail-photo{margin:0}
+.bs-rail-photo img{display:block;width:100%;aspect-ratio:16/10;object-fit:cover;border-radius:3px}
+.bs-rail-photo figcaption{margin-top:6px;font-size:.8rem;color:var(--muted)}
+.bs-rail-block{padding-top:16px;border-top:1px solid var(--line,rgba(0,0,0,.14))}
+.bs-rail-block h2{margin:0 0 8px;font-size:1.05rem;font-weight:800;letter-spacing:-.02em}
+.bs-rail-block p{margin:0 0 10px;font-size:.92rem;line-height:1.55;color:var(--muted)}
+.bs-rail-links{list-style:none;margin:0;padding:0;display:grid;gap:0}
+.bs-rail-links li{border-top:1px solid var(--line,rgba(0,0,0,.09))}
+.bs-rail-links li:first-child{border-top:0}
+.bs-rail-links a{display:flex;justify-content:space-between;align-items:baseline;gap:8px;padding:9px 0;font-size:.94rem;font-weight:680}
+.bs-rail-links a span{font-size:.8rem;font-weight:400;color:var(--muted);white-space:nowrap}
+.bs-col-main .news-list{display:grid;gap:0}
+.bs-col-main .news-row{border-top:1px solid var(--line,rgba(0,0,0,.1));padding:11px 0}
+.bs-col-main .news-row a{display:grid;grid-template-columns:108px minmax(0,1fr);gap:12px;align-items:baseline}
+.bs-col-main .ntime{font-variant-numeric:tabular-nums;font-size:.82rem;color:var(--muted);white-space:nowrap}
+.partner-tools{margin:0;padding:0;border:0;background:transparent}
+.partner-tools h3{margin:0 0 6px;font-size:1.02rem;font-weight:800}
+.partner-tools .hero-actions{margin-top:10px;display:flex;flex-direction:column;gap:8px}
+.partner-tools .button{width:100%;justify-content:space-between}
+@media(max-width:900px){
+  .bs-masthead{grid-template-columns:1fr;align-items:start}
+  .bs-masthead-cta{align-items:flex-start}
+  .bs-desk{grid-template-columns:1fr}
+  .bs-col-main{padding-right:0}
+  .bs-col-rail{padding-left:0;border-left:0;border-top:2px solid var(--text)}
+  .bs-col-main .news-row a{grid-template-columns:1fr;gap:2px}
+}
+@media(prefers-reduced-motion:reduce){.button,a{transition:none!important}}
 
 /* Motion is progressive enhancement: content is always immediately visible. */
 @keyframes hero-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
@@ -421,28 +459,50 @@ __HEADER__
 
 <main id="main">
 <div class="wrap">
-<section class="hero" aria-labelledby="headline">
-  <div class="hero-copy">
-    <h1 id="headline">차트보다 먼저<br><span class="hl">읽는 뉴스</span></h1>
-    <p class="intro">방콕에서 읽는 시장 테이프. 금리와 정책, 지정학과 수급을 모아 오늘 시장이 움직인 이유를 설명하고, 관점과 차트로 다시 검증합니다.</p>
-    <div class="hero-actions"><a class="button primary" href="/news/ko/">오늘의 시장 보기</a><a class="button" href="/perspectives/">관점 읽기</a><a class="button" href="/thai/">태국 뉴스 · 맛집 · 환율</a></div>
+<header class="bs-masthead" aria-labelledby="headline">
+  <div>
+    <h1 id="headline">차트보다 먼저 <span class="hl">읽는 뉴스</span></h1>
+    <p class="bs-lead">방콕에서 읽는 시장 테이프. 금리와 정책, 지정학과 수급으로 시장이 움직인 이유를 기록하고 관점과 차트로 검증합니다.</p>
   </div>
-  <div class="hero-aside">
-    <figure class="hero-image">
-      <img src="/assets/landing/hero-editorial.webp" width="1672" height="941" loading="eager" decoding="async" fetchpriority="high" alt="방콕의 편집 데스크에서 경제 뉴스와 시장 차트를 함께 살펴보는 장면">
+  <div class="bs-masthead-cta">
+    <a class="button primary" href="/news/ko/">오늘의 시장 보기</a>
+    <a class="bs-masthead-sub" href="/thai/">태국 교민 뉴스 · 맛집 · 바트 환율 →</a>
+  </div>
+</header>
+<div class="bs-desk">
+  <section class="bs-col-main" id="news" aria-labelledby="news-title">
+    <div class="sec-head"><h2 id="news-title">최근 경제 뉴스</h2></div>
+    <div class="news-status"><span id="update-status" role="status">수집 상태 확인 중</span><button class="news-new" id="news-new" type="button" hidden aria-live="polite" aria-atomic="true"></button><button class="retry" id="retry" type="button" hidden>다시 불러오기</button></div>
+    <div class="news-list" id="news-list" aria-busy="true"><div class="loading-line short"></div><div class="loading-line"></div><div class="loading-line"></div></div>
+    <noscript><p>뉴스 목록을 불러오려면 자바스크립트가 필요합니다. <a href="/news/ko/">경제 뉴스 페이지에서 확인하세요.</a></p></noscript>
+    <a class="section-link" href="/news/ko/">전체 경제 뉴스 보기 →</a>
+  </section>
+  <aside class="bs-col-rail" aria-label="편집 데스크와 주요 채널">
+    <figure class="bs-rail-photo">
+      <img src="/assets/landing/hero-editorial.webp" width="1672" height="941" loading="eager" decoding="async" fetchpriority="high" alt="방콕 편집 데스크에서 경제 뉴스와 시장 차트를 함께 살펴보는 장면">
+      <figcaption>원문과 게시 시각을 기준으로 읽는 방콕 데스크.</figcaption>
     </figure>
-    <ul class="hero-index" aria-label="TeemoBKK 구성">
-      <li><a href="/news/ko/"><strong>경제 뉴스</strong><span>5분마다 갱신되는 시장 헤드라인</span></a></li>
-      <li><a href="/perspectives/"><strong>시장 관점</strong><span>생각이 바뀌는 조건의 기록</span></a></li>
-      <li><a href="/indicators/"><strong>트레이딩뷰 지표</strong><span>구조를 읽는 무료 도구</span></a></li>
-      <li><a href="/thai/"><strong>태국 교민 · 맛집</strong><span>오늘의 바트 환율과 로컬 후기</span></a></li>
-    </ul>
-  </div>
-</section>
-<section class="section" id="news" aria-labelledby="news-title"><div class="sec-head"><h2 id="news-title">최근 경제 뉴스</h2></div><p class="section-intro">금리와 경기, 기업과 정책, 지정학까지. 시장에 연결되는 소식을 원문과 시각으로 확인하세요.</p><div class="news-status"><span class="live" id="news-live-badge">● 자동 수집 · 실시간 헤드라인</span><span id="update-status" role="status">수집 상태 확인 중</span><button class="news-new" id="news-new" type="button" hidden aria-live="polite" aria-atomic="true"></button><button class="retry" id="retry" type="button" hidden>다시 불러오기</button></div><div class="news-list" id="news-list" aria-busy="true"><div class="loading-line short"></div><div class="loading-line"></div><div class="loading-line"></div></div><noscript><p>뉴스 목록을 불러오려면 자바스크립트가 필요합니다. <a href="/news/ko/">경제 뉴스 페이지에서 확인하세요.</a></p></noscript><a class="section-link" href="/news/ko/">전체 뉴스 보기 →</a><figure class="news-strip"><img src="/assets/landing/news-editorial.webp" width="1536" height="1024" loading="lazy" decoding="async" alt="방콕의 편집 데스크에서 경제 뉴스와 시장 자료를 살펴보는 장면"><figcaption>뉴스는 원문과 게시 시각을 확인해 읽습니다.</figcaption></figure></section>
-<section class="kinetic" aria-label="시장을 읽는 방식"><div class="kinetic-inner"><ol class="kinetic-flow"><li class="kinetic-step"><span class="kinetic-copy"><span>뉴스를</span> 읽고</span></li><li class="kinetic-arrow" aria-hidden="true" role="presentation"><span>→</span></li><li class="kinetic-step"><span class="kinetic-copy"><span>관점을</span> 세우고</span></li><li class="kinetic-arrow" aria-hidden="true" role="presentation"><span>→</span></li><li class="kinetic-step"><span class="kinetic-copy"><span>차트로</span> 검증한다</span></li></ol></div></section>
-<section class="section" id="perspectives" aria-labelledby="perspectives-title"><div class="sec-head"><h2 id="perspectives-title">시장 관점</h2></div><p class="section-intro">뉴스와 차트를 어떻게 읽는지, 어떤 조건에서 생각을 바꾸는지. 트레이더로서의 판단을 기록합니다.</p><div class="posts">__POSTS__</div><a class="section-link" href="https://teemobkk.substack.com/s/319" target="_blank" rel="noopener noreferrer">Substack 관점 분석 전체 보기 ↗</a> <a class="section-link" href="/blog/">블로그 글 더 보기 →</a><p class="note">각 글은 작성 당시의 개인적인 관점입니다. 가격과 시나리오는 현재 시점과 다를 수 있습니다.</p></section>
-<section class="section" id="indicators" aria-labelledby="indicators-title"><div class="sec-head"><h2 id="indicators-title">직접 만든 트레이딩뷰 지표</h2></div><p class="section-intro">차트의 구조와 파동을 살펴보는 도구입니다. 공식 트레이딩뷰 페이지에서 무료로 사용할 수 있습니다.</p><div class="indicators">__INDICATORS__</div><a class="section-link" href="/indicators/">지표 전체 보기 →</a><a class="section-link" href="https://kr.tradingview.com/u/TeemoBKK/#published-scripts" target="_blank" rel="noopener noreferrer me">트레이딩뷰 전체 지표 보기 ↗</a><div class="partner-tools" aria-label="사용 중인 차트 및 거래 도구"><h3>운영자가 쓰는 차트 · 거래 도구</h3><p class="note">아래 제휴 링크로 가입하시면 추가 비용 없이 TeemoBKK 운영에 도움이 됩니다.</p><div class="hero-actions"><a class="button primary" href="https://kr.tradingview.com/?aff_id=1178783" target="_blank" rel="sponsored noopener noreferrer">TradingView 시작하기 ↗</a><a class="button" href="https://s.mexc.com/referral/mg7UmOOAw1" target="_blank" rel="sponsored noopener noreferrer">MEXC 가입하기 ↗ (추천코드 3Eqeq)</a></div></div><p class="note">파동 카운팅과 목표 구간은 진행 중인 가격에 따라 달라질 수 있습니다. 사용 조건과 설정은 각 지표 페이지에서 확인하세요.</p></section>
+    <div class="bs-rail-block">
+      <h2>바로가기</h2>
+      <ul class="bs-rail-links">
+        <li><a href="/thai/">태국 뉴스 · 바트 환율 <span>한국어 요약 →</span></a></li>
+        <li><a href="/thai/community/?category=foodtravel">방콕 · 파타야 맛집 <span>평점 · 지도 →</span></a></li>
+        <li><a href="/perspectives/">시장 관점 아카이브 <span>판단 기록 →</span></a></li>
+        <li><a href="/indicators/">트레이딩뷰 지표 <span>무료 도구 →</span></a></li>
+      </ul>
+    </div>
+    <div class="bs-rail-block partner-tools" aria-label="사용 중인 차트 및 거래 도구">
+      <h3>차트 · 거래 도구</h3>
+      <p>아래 제휴 링크로 가입하시면 추가 비용 없이 운영에 도움이 됩니다.</p>
+      <div class="hero-actions">
+        <a class="button primary" href="https://kr.tradingview.com/?aff_id=1178783" target="_blank" rel="sponsored noopener noreferrer"><span>TradingView 시작하기</span><span>↗</span></a>
+        <a class="button" href="https://s.mexc.com/referral/mg7UmOOAw1" target="_blank" rel="sponsored noopener noreferrer"><span>MEXC (코드 3Eqeq)</span><span>↗</span></a>
+      </div>
+    </div>
+  </aside>
+</div>
+<section class="section" id="perspectives" aria-labelledby="perspectives-title"><div class="sec-head"><h2 id="perspectives-title">시장 관점</h2></div><p class="section-intro">뉴스와 차트를 어떻게 읽는지, 어떤 조건에서 생각을 바꾸는지 기록합니다.</p><div class="posts">__POSTS__</div><a class="section-link" href="https://teemobkk.substack.com/s/319" target="_blank" rel="noopener noreferrer">Substack 관점 분석 전체 보기 ↗</a> <a class="section-link" href="/blog/">블로그 글 더 보기 →</a><p class="note">각 글은 작성 당시의 개인적인 관점입니다. 가격과 시나리오는 현재 시점과 다를 수 있습니다.</p></section>
+<section class="section" id="indicators" aria-labelledby="indicators-title"><div class="sec-head"><h2 id="indicators-title">직접 만든 트레이딩뷰 지표</h2></div><p class="section-intro">차트의 구조와 파동을 살펴보는 도구입니다. 공식 트레이딩뷰 페이지에서 무료로 사용할 수 있습니다.</p><div class="indicators">__INDICATORS__</div><a class="section-link" href="/indicators/">지표 전체 보기 →</a><a class="section-link" href="https://kr.tradingview.com/u/TeemoBKK/#published-scripts" target="_blank" rel="noopener noreferrer me">트레이딩뷰 전체 지표 보기 ↗</a><p class="note">파동 카운팅과 목표 구간은 진행 중인 가격에 따라 달라질 수 있습니다. 사용 조건과 설정은 각 지표 페이지에서 확인하세요.</p></section>
 <section class="about" aria-labelledby="about-title"><div><div class="sec-head"><h2 id="about-title">TeemoBKK에 대하여</h2></div><p>경제 뉴스를 모으고, 시장을 바라보는 관점을 쓰며, 차트에서 사용하는 지표를 만듭니다. 방콕·파타야 교민과 여행자를 위한 태국 뉴스·맛집 커뮤니티도 함께 운영합니다.</p><p>뉴스는 시장의 맥락을 살피는 출발점입니다. 해석과 시나리오는 사실과 구분해 기록하겠습니다.</p><a class="section-link" href="/about/">사이트 소개 보기 →</a> <a class="section-link" href="/thai/community/">파트너 · 스폰서 문의 →</a></div><div><h3>읽기 전에</h3><ul><li>뉴스는 자동 수집한 원문 제목과 출처를 제공합니다.</li><li>시장 관점은 운영자의 개인적인 해석입니다.</li><li>지표는 분석 보조 도구이며 수익을 보장하지 않습니다.</li></ul></div></section>
 </div>
 </main>
