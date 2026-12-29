@@ -3,7 +3,7 @@
   <img src="{% static 'assets/cat-hero.webp' %}" alt="태국 모자와 카메라를 쓴 고양이의 방콕 일러스트">
   <div class="hero-copy home-hero-copy">
     <h1 id="home-title" class="home-title">태국 교민 뉴스와 생활정보</h1>
-    <p class="home-hero-description">태국 소식은 한국어로 읽고, 비자·집·생활 정보는 이웃의 경험에서 찾아요.</p>
+    <p class="home-hero-description">{% if fx_bar %}오늘 1바트 ≈ {{ fx_bar.thb }}원 · {% endif %}실시간 태국 뉴스 한국어 요약부터 방콕·파타야 맛집, 비자·생활 경험까지 한눈에.</p>
     <div class="actions home-actions">
       <a class="btn primary home-primary-action" href="{% url 'news-list' %}">태국 뉴스 읽기</a>
       <a class="btn home-secondary-action" href="{% url 'post-list' %}">생활정보 찾기</a>
@@ -79,27 +79,43 @@
     </div>
   </section>
   <aside class="home-sidebar panel">
-    <section class="home-sidebar-section" aria-labelledby="home-sidebar-community-title">
-      <p class="hero-label">함께 사는 태국</p>
-      <h2 id="home-sidebar-community-title">이웃에게 묻고 답하기</h2>
-      <p>비자, 집, 맛집·여행, 중고거래, 일상.<br>혼자 찾기 어려운 답을 함께 나눠요.</p>
+    {% if fx_bar %}
+    <section class="home-sidebar-section home-fx-card" aria-labelledby="home-fx-title">
+      <p class="hero-label">오늘의 환율 · {{ fx_bar.date }}</p>
+      <h2 id="home-fx-title">1바트 ≈ {{ fx_bar.thb }}원</h2>
+      <ul class="home-fx-list">
+        <li><span>100바트</span><strong>{{ fx_bar.thb_100 }}원</strong></li>
+        <li><span>1,000바트</span><strong>{{ fx_bar.thb_1000 }}원</strong></li>
+        {% if fx_bar.usd %}<li><span>1달러(USD)</span><strong>{{ fx_bar.usd }}원</strong></li>{% endif %}
+        {% if fx_bar.jpy_100 %}<li><span>100엔(JPY)</span><strong>{{ fx_bar.jpy_100 }}원</strong></li>{% endif %}
+        {% if fx_bar.cny %}<li><span>1위안(CNY)</span><strong>{{ fx_bar.cny }}원</strong></li>{% endif %}
+      </ul>
+      <a class="home-fx-cta" href="{% url 'news-list' %}">태국 경제·뉴스 브리핑 ›</a>
+    </section>
+    {% endif %}
+    <section class="home-sidebar-section" aria-labelledby="home-regions-title">
+      <p class="hero-label">동네별 모아보기</p>
+      <h2 id="home-regions-title">어느 지역을 찾으세요?</h2>
+      <div class="home-region-chips">
+        <a class="btn" href="{% url 'post-list' %}?region=bangkok">방콕</a>
+        <a class="btn" href="{% url 'post-list' %}?region=pattaya">파타야</a>
+        <a class="btn" href="{% url 'post-list' %}?region=chiangmai">치앙마이</a>
+        <a class="btn" href="{% url 'post-list' %}?region=phuket">푸껫</a>
+      </div>
+    </section>
+    <section class="home-sidebar-section home-partner-card" aria-labelledby="home-sidebar-community-title">
+      <p class="hero-label">파트너 · 스폰서</p>
+      <h2 id="home-sidebar-community-title">검증 업소·서비스 입점</h2>
+      <p>한인 식당, 병원, 비자, 콘도, 골프. 실사용자에게 상단 슬롯으로 노출하세요.</p>
       <div class="actions">
-        <a class="btn primary" href="{% url 'post-create' %}">{% if user.is_authenticated %}글쓰기{% else %}로그인 후 글쓰기{% endif %}</a>
-        <a class="btn" href="{% url 'post-list' %}">커뮤니티 보기</a>
+        <button class="btn primary" type="button" data-open-partner>입점·제휴 문의</button>
+        <a class="btn" href="{% url 'post-create' %}">글쓰기</a>
       </div>
       {% if user.is_authenticated %}
       <nav class="home-community-nav" aria-label="내 커뮤니티 바로가기">
         <a class="home-my-activity" href="{% url 'my-activity' %}">내 활동 보기</a>
       </nav>
       {% endif %}
-    </section>
-    <section class="aside-links" aria-labelledby="home-shortcuts-title">
-      <h2 id="home-shortcuts-title">태국 생활 필수 바로가기</h2>
-      <a href="{% url 'post-list' %}?category=visa">비자·체류<small>체류 준비와 비자 경험 확인</small></a>
-      <a href="{% url 'post-list' %}?category=living">집·생활<small>주거·통신·은행 생활 정보</small></a>
-      <a href="{% url 'post-list' %}?category=foodtravel">맛집·여행<small>이웃이 추천한 맛집과 이동 팁</small></a>
-      <a href="{% url 'post-list' %}?category=market">중고거래<small>교민 중고 물품 사고팔기</small></a>
-      <a href="{% url 'economic-news-list' %}">경제 뉴스<small>글로벌 경제·금융 주요 소식</small></a>
     </section>
   </aside>
 </div>

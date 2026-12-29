@@ -194,6 +194,7 @@ def home(request):
         "helpful_posts": helpful_posts,
         "community_posts": helpful_posts if feed_mode == 'helpful' else posts,
         "community_feed_mode": feed_mode,
+        "fx_bar": _load_fx_bar(),
     }
     if request.user.is_authenticated:
         membership = getattr(request.user, 'membership', None)
