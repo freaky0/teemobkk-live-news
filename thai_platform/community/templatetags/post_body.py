@@ -177,14 +177,49 @@ def community_body(value):
 
 
 _GOOGLE_RATING_RE = re.compile(
-    r"구글\s*평점\s*(?P<rating>\d(?:\.\d)?)"
-    r"(?:\s*[·,|/]\s*리뷰\s*(?P<count>[\d,]+)\s*개)?"
+    r"구글\s*(?:지도\s*)?평점\s*(?P<rating>\d(?:\.\d)?)"
+    r"(?:\s*(?:[·,|/]|에)\s*(?:리뷰|후기)\s*(?P<count>[\d,]+)\s*개)?"
+)
+_GOOGLE_COORD_RE = re.compile(r"!3d(?P<lat>-?\d+\.\d+)!4d(?P<lng>-?\d+\.\d+)")
+_PHONE_RE = re.compile(r"(?:전화(?:번호)?\s*(?:는|:)?\s*|Tel\.?\s*:?\s*)(?P<phone>(?:\+66|0)[\d\s\-]{7,13}\d)", re.I)
+_PRICE_RANGE_RE = re.compile(r"(?:฿\s*\d[\d,]*(?:\s*[~–\-]\s*\d[\d,]*)?)")
+_CUISINE_KEYWORDS = (
+    ("한식", "Korean"),
+    ("한국음식", "Korean"),
+    ("불고기", "Korean"),
+    ("삼계탕", "Korean"),
+    ("일식", "Japanese"),
+    ("오마카세", "Japanese"),
+    ("스시", "Japanese"),
+    ("사시미", "Japanese"),
+    ("베트남", "Vietnamese"),
+    ("스테이크하우스", "Steakhouse"),
+    ("스테이크", "Steakhouse"),
+    ("스페셜티 카페", "Cafe"),
+    ("카페", "Cafe"),
+    ("태국 전통요리", "Thai"),
+    ("태국요리", "Thai"),
+    ("북부 태국 요리", "Northern Thai"),
+    ("태국 요리", "Thai"),
+    ("팟타이", "Thai"),
+    ("카오소이", "Thai"),
+    ("게살 볶음밥", "Thai Seafood"),
+    ("오믈렛", "Thai"),
 )
 _REGION_LOCALITY = {
     "bangkok": "Bangkok",
+    "pattaya": "Pattaya",
     "chiangmai": "Chiang Mai",
     "phuket": "Phuket",
 }
+
+
+def _detect_cuisine(*texts: str) -> str:
+    merged = " ".join(str(t or "") for t in texts)
+    for keyword, label in _CUISINE_KEYWORDS:
+        if keyword in merged:
+            return label
+    return ""
 
 
 def _absolute_url(canonical_url: str, raw_url: str) -> str:
@@ -234,6 +269,10 @@ def community_jsonld(post, canonical_url=""):
             data["url"] = url
         if thumb:
             data["image"] = thumb
+        if created is not None:
+            data["datePublished"] = created.isoformat()
+        if updated is not None:
+            data["dateModified"] = updated.isoformat()
         region_key = str(getattr(post, "place_region", "") or getattr(post, "region", "") or "").strip()
         locality = _REGION_LOCALITY.get(region_key, "")
         if locality:
@@ -242,11 +281,31 @@ def community_jsonld(post, canonical_url=""):
                 "addressLocality": locality,
                 "addressCountry": "TH",
             }
+        place_url_raw = str(getattr(post, "place_url", "") or "")
+        coord_match = _GOOGLE_COORD_RE.search(place_url_raw)
+        if coord_match:
+            try:
+                data["geo"] = {
+                    "@type": "GeoCoordinates",
+                    "latitude": float(coord_match.group("lat")),
+                    "longitude": float(coord_match.group("lng")),
+                }
+            except ValueError:
+                pass
         map_url = str(getattr(post, "google_maps_link_url", "") or "").strip()
         if map_url:
             data["hasMap"] = map_url
         note = str(getattr(post, "place_note", "") or "")
-        rating_match = _GOOGLE_RATING_RE.search(note)
+        cuisine = _detect_cuisine(title, note)
+        if cuisine:
+            data["servesCuisine"] = cuisine
+        phone_match = _PHONE_RE.search(body_plain) or _PHONE_RE.search(note)
+        if phone_match:
+            data["telephone"] = phone_match.group("phone").strip()
+        price_match = _PRICE_RANGE_RE.search(note) or _PRICE_RANGE_RE.search(body_plain)
+        if price_match:
+            data["priceRange"] = price_match.group(0).strip()
+        rating_match = _GOOGLE_RATING_RE.search(note) or _GOOGLE_RATING_RE.search(body_plain)
         if rating_match:
             try:
                 rating_val = float(rating_match.group("rating"))
