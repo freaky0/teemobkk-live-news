@@ -254,6 +254,8 @@ __THEME_HEAD__
 <meta property="og:image" content="https://teemobkk.io/assets/landing/hero-editorial.webp">
 <meta name="twitter:card" content="summary_large_image">
 <link rel="canonical" href="https://teemobkk.io/">
+<link rel="alternate" type="text/plain" href="https://teemobkk.io/llms.txt" title="LLMs.txt">
+<script type="application/ld+json">{"@context":"https://schema.org","@graph":[{"@type":"Organization","name":"TeemoBKK","url":"https://teemobkk.io/","description":"글로벌·태국 실시간 뉴스 한국어 번역(당일 원화 환산 병기), 거시지표·비트코인 관점 블로그, 태국 교민 커뮤니티 및 방콕·파타야 로컬 맛집 가이드."},{"@type":"WebSite","name":"TeemoBKK POST","url":"https://teemobkk.io/","inLanguage":"ko","potentialAction":{"@type":"SearchAction","target":"https://teemobkk.io/thai/community/?q={search_term_string}","query-input":"required name=search_term_string"}}]}</script>
 <link rel="icon" href="/favicon.ico" sizes="any">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <style>

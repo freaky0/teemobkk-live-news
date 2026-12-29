@@ -11,7 +11,8 @@
 - 비자·체류 게시판: https://teemobkk.io/thai/community/?category=visa
 - 집·생활 게시판: https://teemobkk.io/thai/community/?category=living
 - 실시간 뉴스 JSON API: https://teemobkk.io/api/news
-- 사이트맵: https://teemobkk.io/sitemap.xml
+- 루트 사이트맵 (블로그·정적 페이지): https://teemobkk.io/sitemap.xml
+- 태국 뉴스룸·커뮤니티 사이트맵 (수천 건 뉴스 + 전체 커뮤니티/맛집): https://teemobkk.io/thai/sitemap.xml
 
 ## 데이터 성격 및 갱신 주기
 
