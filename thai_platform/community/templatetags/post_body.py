@@ -181,7 +181,8 @@ _GOOGLE_RATING_RE = re.compile(
     r"(?:\s*(?:[·,|/]|에)\s*(?:리뷰|후기)\s*(?P<count>[\d,]+)\s*개)?"
 )
 _GOOGLE_COORD_RE = re.compile(r"!3d(?P<lat>-?\d+\.\d+)!4d(?P<lng>-?\d+\.\d+)")
-_PHONE_RE = re.compile(r"(?:전화(?:번호)?\s*(?:는|:)?\s*|Tel\.?\s*:?\s*)(?P<phone>(?:\+66|0)[\d\s\-]{7,13}\d)", re.I)
+_GOOGLE_COORD_AT_RE = re.compile(r"@(?P<lat>-?\d+\.\d+),(?P<lng>-?\d+\.\d+)")
+_PHONE_RE = re.compile(r"(?:전화(?:번호)?\s*(?:는|:)?\s*\(?\s*|Tel\.?\s*:?\s*)(?P<phone>(?:\+66|0)[\d\s\-]{7,13}\d)", re.I)
 _PRICE_RANGE_RE = re.compile(r"(?:฿\s*\d[\d,]*(?:\s*[~–\-]\s*\d[\d,]*)?)")
 _CUISINE_KEYWORDS = (
     ("한식", "Korean"),
@@ -205,6 +206,12 @@ _CUISINE_KEYWORDS = (
     ("카오소이", "Thai"),
     ("게살 볶음밥", "Thai Seafood"),
     ("오믈렛", "Thai"),
+    ("우동", "Japanese"),
+    ("태국식", "Thai"),
+    ("똠얌", "Thai"),
+    ("짬뽕", "Chinese"),
+    ("탕수육", "Chinese"),
+    ("중식", "Chinese"),
 )
 _REGION_LOCALITY = {
     "bangkok": "Bangkok",
@@ -335,7 +342,7 @@ def community_jsonld(post, canonical_url=""):
                 "addressCountry": "TH",
             }
         place_url_raw = str(getattr(post, "place_url", "") or "")
-        coord_match = _GOOGLE_COORD_RE.search(place_url_raw)
+        coord_match = _GOOGLE_COORD_RE.search(place_url_raw) or _GOOGLE_COORD_AT_RE.search(place_url_raw)
         if coord_match:
             try:
                 data["geo"] = {
