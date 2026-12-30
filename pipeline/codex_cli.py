@@ -34,9 +34,11 @@ LONGCAT_TIMEOUT_SECONDS = 90
 # paid keys instead of editing this file.
 GEMINI_URL = "https://generativelanguage.googleapis.com/v1beta/openai/chat/completions"
 GEMINI_DEFAULT_MODELS = (
+    "gemini-3.5-flash-lite",
+    "gemini-3.1-flash-lite",
+    "gemini-flash-lite-latest",
     "gemma-4-31b-it",
     "gemma-4-26b-a4b-it",
-    "gemini-3.1-flash-lite",
 )
 GEMINI_DEFAULT_MODEL = GEMINI_DEFAULT_MODELS[0]
 GEMINI_TIMEOUT_SECONDS = 120

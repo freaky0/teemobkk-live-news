@@ -263,10 +263,8 @@ class RateLimitCooldownTests(unittest.TestCase):
 
         def fake_chat(*args, **kwargs):
             calls.append((kwargs["model"], kwargs["timeout"]))
-            if kwargs["model"] == "gemma-4-31b-it":
-                raise RuntimeError("Gemini API timed out after 25 seconds")
-            if kwargs["model"] == "gemma-4-26b-a4b-it":
-                raise RuntimeError("Gemini API returned HTTP 503: UNAVAILABLE")
+            if kwargs["model"] in ("gemini-3.5-flash-lite", "gemini-3.1-flash-lite"):
+                raise RuntimeError("Gemini API returned HTTP 429: quota")
             return '{"title": "방콕 교통", "summary": "요약"}'
 
         with patch.dict(os.environ, {"GEMINI_API_KEY": "gm"}, clear=True), \
@@ -276,9 +274,9 @@ class RateLimitCooldownTests(unittest.TestCase):
         self.assertEqual(
             calls,
             [
-                ("gemma-4-31b-it", codex_cli.GEMINI_MODEL_TIMEOUT_SECONDS),
-                ("gemma-4-26b-a4b-it", codex_cli.GEMINI_MODEL_TIMEOUT_SECONDS),
+                ("gemini-3.5-flash-lite", codex_cli.GEMINI_MODEL_TIMEOUT_SECONDS),
                 ("gemini-3.1-flash-lite", codex_cli.GEMINI_MODEL_TIMEOUT_SECONDS),
+                ("gemini-flash-lite-latest", codex_cli.GEMINI_MODEL_TIMEOUT_SECONDS),
             ],
         )
 
@@ -288,7 +286,13 @@ class RateLimitCooldownTests(unittest.TestCase):
         with patch.dict(os.environ, {"GEMINI_TRANSLATE_MODEL": "gemma-4-26b-a4b-it"}, clear=True):
             self.assertEqual(
                 codex_cli._gemini_models(),
-                ["gemma-4-26b-a4b-it", "gemma-4-31b-it", "gemini-3.1-flash-lite"],
+                [
+                    "gemma-4-26b-a4b-it",
+                    "gemini-3.5-flash-lite",
+                    "gemini-3.1-flash-lite",
+                    "gemini-flash-lite-latest",
+                    "gemma-4-31b-it",
+                ],
             )
         with patch.dict(os.environ, {"GEMINI_API_KEY": "gm", "GEMINI_TRANSLATE_MODELS": "m1,m2"}, clear=True), \
                 patch.object(codex_cli, "_complete_with_chat_completions",
