@@ -1,0 +1,35 @@
+{
+  "appId": "io.teemobkk.thai",
+  "appName": "TeemoBKK",
+  "webDir": "www",
+  "server": {
+    "url": "https://teemobkk.io/thai/",
+    "cleartext": false,
+    "allowNavigation": [
+      "teemobkk.io",
+      "*.teemobkk.io",
+      "accounts.google.com"
+    ]
+  },
+  "android": {
+    "allowMixedContent": false,
+    "captureInput": true,
+    "webContentsDebuggingEnabled": false
+  },
+  "ios": {
+    "contentInset": "automatic",
+    "preferredContentMode": "mobile",
+    "allowsLinkPreview": true
+  },
+  "plugins": {
+    "SplashScreen": {
+      "launchShowDuration": 1200,
+      "backgroundColor": "#0b1220",
+      "showSpinner": false
+    },
+    "StatusBar": {
+      "style": "DARK",
+      "backgroundColor": "#0f172a"
+    }
+  }
+}

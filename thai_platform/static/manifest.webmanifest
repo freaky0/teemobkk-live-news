@@ -1,0 +1,28 @@
+{
+  "name": "TeemoBKK POST — 태국 뉴스·커뮤니티",
+  "short_name": "TeemoBKK",
+  "description": "태국 최신 뉴스, 경제·환율 소식, 방콕·파타야·치앙마이·푸껫 교민·여행자 커뮤니티",
+  "lang": "ko",
+  "id": "/thai/",
+  "start_url": "/thai/",
+  "scope": "/thai/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#0b1220",
+  "theme_color": "#0f172a",
+  "categories": ["news", "lifestyle", "travel"],
+  "icons": [
+    {
+      "src": "/thai/static/assets/icon-192.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "any maskable"
+    },
+    {
+      "src": "/thai/static/assets/icon-512.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
