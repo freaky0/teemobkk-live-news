@@ -133,7 +133,39 @@
     ptrReady = false;
   }, { passive: true });
 
-  // 5) Dismissible mobile web install prompt banner (hidden inside native app / standalone PWA).
+  // 5) Compact mobile listing header + floating search magnifying-glass button
+  var listSearchForm = document.querySelector('.news-search, form.filters');
+  if (listSearchForm && !isDetailPage) {
+    document.body.setAttribute('data-list-page', 'true');
+    var qInput = listSearchForm.querySelector('input[type="search"], input[name="q"]');
+    var hasQuery = Boolean(qInput && qInput.value && qInput.value.trim());
+
+    var searchFab = document.createElement('button');
+    searchFab.type = 'button';
+    searchFab.className = 'app-search-fab' + (hasQuery ? ' has-query' : '');
+    searchFab.setAttribute('aria-label', '검색 열기');
+    searchFab.setAttribute('aria-expanded', 'false');
+    searchFab.innerHTML =
+      '<svg viewBox="0 0 24 24" aria-hidden="true">' +
+      '<circle cx="11" cy="11" r="7"></circle>' +
+      '<path d="M20 20l-3.5-3.5"></path>' +
+      '</svg>';
+
+    searchFab.addEventListener('click', function () {
+      var open = listSearchForm.classList.toggle('is-search-open');
+      searchFab.setAttribute('aria-expanded', open ? 'true' : 'false');
+      searchFab.setAttribute('aria-label', open ? '검색 닫기' : '검색 열기');
+      if (open) {
+        window.scrollTo({ top: 0, behavior: 'smooth' });
+        if (qInput) {
+          setTimeout(function () { qInput.focus(); }, 180);
+        }
+      }
+    });
+    document.body.appendChild(searchFab);
+  }
+
+  // 6) Dismissible mobile web install prompt banner (hidden inside native app / standalone PWA).
   var isStandalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
   var deferredPrompt = null;
   if (!isNative && !isStandalone && !localStorage.getItem('teemobkk_install_dismissed')) {
