@@ -522,7 +522,8 @@ def _env_setting(name: str) -> str:
 
 def _complete_with_chat_completions(url: str, *, api_key: str, key_env: str, model: str,
                                     messages: list[dict[str, str]], timeout: int,
-                                    provider: str) -> str:
+                                    provider: str,
+                                    extra_payload: dict[str, Any] | None = None) -> str:
     if not api_key:
         raise RuntimeError(f"{key_env} is not configured")
     payload_body: dict[str, Any] = {
@@ -530,6 +531,8 @@ def _complete_with_chat_completions(url: str, *, api_key: str, key_env: str, mod
         "messages": messages,
         "stream": False,
     }
+    if extra_payload:
+        payload_body.update(extra_payload)
     # Reasoning models (gpt-5 nano, o-series) reject temperature and the legacy
     # max_tokens knob outright; omit temperature there and never send max_tokens.
     # Classic chat models (gpt-4.1-nano, gpt-4o-mini, and the other fallbacks
@@ -767,6 +770,7 @@ def _complete_with_cerebras(messages: list[dict[str, str]]) -> str:
         messages=messages,
         timeout=CEREBRAS_TIMEOUT_SECONDS,
         provider="Cerebras",
+        extra_payload={"disable_reasoning": True},
     )
 
 
