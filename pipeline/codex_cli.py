@@ -53,6 +53,9 @@ _gemini_model_cooldown_until: dict[str, float] = {}
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_DEFAULT_MODEL = "openai/gpt-oss-120b"
 GROQ_TIMEOUT_SECONDS = 90
+FREELLMAPI_DEFAULT_URL = "http://127.0.0.1:3001/v1/chat/completions"
+FREELLMAPI_DEFAULT_MODEL = "auto"
+FREELLMAPI_TIMEOUT_SECONDS = 30
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 OPENROUTER_TIMEOUT_SECONDS = 90
 CEREBRAS_URL = "https://api.cerebras.ai/v1/chat/completions"
@@ -104,7 +107,7 @@ RATE_LIMIT_RPM_COOLDOWN_SECONDS = PROVIDER_RPM_COOLDOWN_SECONDS
 # it is the cheapest reliable stand-in for a failing Codex CLI.
 DEFAULT_PROVIDER_ORDER = (
     "openai_translate", "deepseek", "longcat", "gemini", "groq",
-    "cerebras", "mistral", "nvidia", "openrouter",
+    "freellmapi", "cerebras", "mistral", "nvidia", "openrouter",
 )
 PROVIDER_ORDER_DEFAULT = DEFAULT_PROVIDER_ORDER
 
@@ -699,6 +702,18 @@ def _complete_with_groq(messages: list[dict[str, str]]) -> str:
     )
 
 
+def _complete_with_freellmapi(messages: list[dict[str, str]]) -> str:
+    return _complete_with_chat_completions(
+        _env_setting("FREELLMAPI_BASE_URL") or FREELLMAPI_DEFAULT_URL,
+        api_key=_env_setting("FREELLMAPI_API_KEY"),
+        key_env="FREELLMAPI_API_KEY",
+        model=_env_setting("FREELLMAPI_MODEL") or FREELLMAPI_DEFAULT_MODEL,
+        messages=messages,
+        timeout=_int_env_setting(("FREELLMAPI_TIMEOUT_SECONDS",), FREELLMAPI_TIMEOUT_SECONDS),
+        provider="FreeLLMAPI",
+    )
+
+
 def _complete_with_openrouter(messages: list[dict[str, str]]) -> str:
     model = _env_setting("OPENROUTER_TRANSLATE_MODEL")
     if not model:
@@ -901,6 +916,8 @@ def _configured_api_fallbacks(messages: list[dict[str, str]]) -> list[tuple[str,
         available["gemini"] = ("Gemini", lambda: _complete_with_gemini(messages))
     if _env_setting("GROQ_API_KEY"):
         available["groq"] = ("Groq", lambda: _complete_with_groq(messages))
+    if _env_setting("FREELLMAPI_API_KEY"):
+        available["freellmapi"] = ("FreeLLMAPI", lambda: _complete_with_freellmapi(messages))
     if _env_setting("CEREBRAS_API_KEY"):
         available["cerebras"] = ("Cerebras", lambda: _complete_with_cerebras(messages))
     if _env_setting("MISTRAL_API_KEY"):
