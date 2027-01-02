@@ -1,0 +1,12 @@
+[
+  {
+    "relation": ["delegate_permission/common.handle_all_urls"],
+    "target": {
+      "namespace": "android_app",
+      "package_name": "io.teemobkk.thai",
+      "sha256_cert_fingerprints": [
+        "D4:3E:79:DC:57:FF:1D:D0:53:69:D1:E3:1E:C4:23:70:27:60:35:0B:65:2E:A5:5A:26:D3:5A:BF:C8:84:C1:63"
+      ]
+    }
+  }
+]
