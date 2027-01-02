@@ -148,7 +148,7 @@ input[type="file"]{min-height:52px;padding:8px}
 .community-post-row .place-details{margin:12px 0 0;padding:12px}
 .community-post-row .map-preview{display:flex;align-items:center}
 .community-post-row .map-preview .btn{min-height:38px;padding:7px 12px}
-@media(max-width:600px){.community-post-row.has-image{grid-template-columns:minmax(88px,.55fr) minmax(0,1fr);gap:12px}.community-post-row .community-post-media img{border-radius:8px}.community-post-row .place-details{padding:10px}}
+@media(max-width:600px){.community-post-row.has-image{grid-template-columns:1fr;gap:12px;padding:16px}.community-post-row .community-post-media{width:100%;aspect-ratio:16/9;max-height:220px;border-radius:12px}.community-post-row .community-post-media img{width:100%;height:100%;aspect-ratio:16/9;object-fit:cover;border-radius:12px}.community-post-row .community-post-copy{width:100%}.community-post-row .place-details{width:100%;margin:10px 0 0;padding:12px}}
 
 
 /* Retention & monetization widgets (v1) */

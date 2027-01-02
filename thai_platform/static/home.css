@@ -1043,15 +1043,19 @@
 }
 @media (max-width: 600px) {
   .home-question-item.has-thumb {
-    grid-template-columns: 88px minmax(0, 1fr);
-    gap: 0.7rem;
+    grid-template-columns: 1fr;
+    gap: 0.65rem;
+    align-items: stretch;
   }
   .home-question-thumb-link {
-    width: 88px;
+    width: 100%;
+    border-radius: 10px;
   }
   .home-question-thumb {
-    width: 88px;
-    height: 60px;
+    width: 100%;
+    height: auto;
+    aspect-ratio: 16 / 9;
+    max-height: 200px;
   }
   .home-question-item.has-thumb .home-question-helpful {
     display: none;
