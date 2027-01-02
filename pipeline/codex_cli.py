@@ -47,7 +47,9 @@ GEMINI_DEFAULT_MODELS = (
 )
 GEMINI_DEFAULT_MODEL = GEMINI_DEFAULT_MODELS[0]
 GEMINI_TIMEOUT_SECONDS = 120
-GEMINI_MODEL_TIMEOUT_SECONDS = 25
+GEMINI_MODEL_TIMEOUT_SECONDS = 10
+GEMINI_MODEL_ERROR_COOLDOWN_SECONDS = 120
+_gemini_model_cooldown_until: dict[str, float] = {}
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
 GROQ_DEFAULT_MODEL = "openai/gpt-oss-120b"
 GROQ_TIMEOUT_SECONDS = 90
@@ -627,12 +629,24 @@ def _gemini_model_timeout() -> int:
     return GEMINI_MODEL_TIMEOUT_SECONDS
 
 
+_THOUGHT_BLOCK_RE = re.compile(r"<thought>.*?</thought>\s*", re.DOTALL | re.IGNORECASE)
+
+
+def _strip_thought_block(text: str) -> str:
+    cleaned = _THOUGHT_BLOCK_RE.sub("", text or "").strip()
+    return cleaned or (text or "").strip()
+
+
 def _complete_with_gemini(messages: list[dict[str, str]]) -> str:
     api_key = _env_setting("GEMINI_API_KEY")
     models = _gemini_models()
     per_model_timeout = _gemini_model_timeout()
+    now = time.monotonic()
+    active_models = [m for m in models if _gemini_model_cooldown_until.get(m, 0.0) <= now]
+    if not active_models:
+        active_models = models
     errors: list[str] = []
-    for idx, model in enumerate(models):
+    for idx, model in enumerate(active_models):
         try:
             content = _complete_with_chat_completions(
                 GEMINI_URL,
@@ -644,14 +658,27 @@ def _complete_with_gemini(messages: list[dict[str, str]]) -> str:
                 provider="Gemini",
             )
         except RuntimeError as exc:
-            logging.warning("Gemini model %s failed (%d/%d): %s", model, idx + 1, len(models), exc)
+            err_text = str(exc).lower()
+            if "429" in err_text:
+                wait_s = daily_cooldown_seconds() if ("per day" in err_text or "rpd" in err_text) else rpm_cooldown_seconds()
+            else:
+                wait_s = GEMINI_MODEL_ERROR_COOLDOWN_SECONDS
+            with _breaker_lock:
+                _gemini_model_cooldown_until[model] = time.monotonic() + wait_s
+            logging.warning(
+                "Gemini model %s failed (%d/%d), cooling %ds: %s",
+                model, idx + 1, len(active_models), wait_s, exc,
+            )
             errors.append(f"{model}: {exc}")
             continue
+        with _breaker_lock:
+            _gemini_model_cooldown_until.pop(model, None)
+        cleaned = _strip_thought_block(content)
         if idx > 0:
             logging.info("Gemini rotation succeeded with %s after %d failure(s)", model, idx)
-        return content
+        return cleaned
     raise RuntimeError(
-        f"Gemini API failed across {len(models)} model(s): " + "; ".join(errors)
+        f"Gemini API failed across {len(active_models)} model(s): " + "; ".join(errors)
     )
 
 

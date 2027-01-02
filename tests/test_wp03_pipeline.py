@@ -259,13 +259,14 @@ class RateLimitCooldownTests(unittest.TestCase):
             self.assertEqual(codex_cli.rpm_cooldown_seconds(), 30)
 
     def test_gemini_rotation_falls_back_across_default_models(self):
+        codex_cli._gemini_model_cooldown_until.clear()
         calls = []
 
         def fake_chat(*args, **kwargs):
             calls.append((kwargs["model"], kwargs["timeout"]))
             if kwargs["model"] in ("gemini-3.1-flash-lite", "gemini-3.5-flash-lite"):
                 raise RuntimeError("Gemini API returned HTTP 429: quota")
-            return '{"title": "방콕 교통", "summary": "요약"}'
+            return '<thought>internal</thought>\n{"title": "방콕 교통", "summary": "요약"}'
 
         with patch.dict(os.environ, {"GEMINI_API_KEY": "gm"}, clear=True), \
                 patch.object(codex_cli, "_complete_with_chat_completions", side_effect=fake_chat):
@@ -279,8 +280,16 @@ class RateLimitCooldownTests(unittest.TestCase):
                 ("gemini-3.8-flash", codex_cli.GEMINI_MODEL_TIMEOUT_SECONDS),
             ],
         )
+        # Second call skips the two cooled-down models and hits gemini-3.8-flash immediately.
+        calls.clear()
+        with patch.dict(os.environ, {"GEMINI_API_KEY": "gm"}, clear=True), \
+                patch.object(codex_cli, "_complete_with_chat_completions", side_effect=fake_chat):
+            codex_cli._complete_with_gemini(MESSAGES)
+        self.assertEqual(calls, [("gemini-3.8-flash", codex_cli.GEMINI_MODEL_TIMEOUT_SECONDS)])
+        codex_cli._gemini_model_cooldown_until.clear()
 
     def test_gemini_rotation_env_overrides_and_all_fail(self):
+        codex_cli._gemini_model_cooldown_until.clear()
         with patch.dict(os.environ, {"GEMINI_TRANSLATE_MODELS": "a, b, a, c"}, clear=True):
             self.assertEqual(codex_cli._gemini_models(), ["a", "b", "c"])
         with patch.dict(os.environ, {"GEMINI_TRANSLATE_MODEL": "gemma-4-26b-a4b-it"}, clear=True):
