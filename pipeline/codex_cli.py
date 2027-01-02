@@ -56,7 +56,7 @@ GROQ_TIMEOUT_SECONDS = 90
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 OPENROUTER_TIMEOUT_SECONDS = 90
 CEREBRAS_URL = "https://api.cerebras.ai/v1/chat/completions"
-CEREBRAS_DEFAULT_MODEL = "qwen-3.8-27b"
+CEREBRAS_DEFAULT_MODEL = "inkling-2-small"
 CEREBRAS_TIMEOUT_SECONDS = 90
 CEREBRAS_DEFAULT_MAX_RPD = 300
 CEREBRAS_USAGE_FILE = "/tmp/teemo-cerebras-usage.json"
@@ -762,15 +762,19 @@ def _complete_with_cerebras(messages: list[dict[str, str]]) -> str:
         raise RuntimeError(
             f"Cerebras daily safety cap reached (HTTP 429 simulated: {count}/{limit} requests per day)"
         )
+    model = _env_setting("CEREBRAS_TRANSLATE_MODEL") or CEREBRAS_DEFAULT_MODEL
+    # qwen-3.8-27b saves ~90% output tokens with disable_reasoning=True;
+    # inkling-2-small leaks thinking text into content when disabled.
+    extra = {"disable_reasoning": True} if model.startswith("qwen") else None
     return _complete_with_chat_completions(
         CEREBRAS_URL,
         api_key=_env_setting("CEREBRAS_API_KEY"),
         key_env="CEREBRAS_API_KEY",
-        model=_env_setting("CEREBRAS_TRANSLATE_MODEL") or CEREBRAS_DEFAULT_MODEL,
+        model=model,
         messages=messages,
         timeout=CEREBRAS_TIMEOUT_SECONDS,
         provider="Cerebras",
-        extra_payload={"disable_reasoning": True},
+        extra_payload=extra,
     )
 
 
