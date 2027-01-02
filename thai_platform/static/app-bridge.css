@@ -251,3 +251,24 @@
   0% { background-position: 200% 0; }
   100% { background-position: -200% 0; }
 }
+
+/* Global floating "새 뉴스 N건 보기" alert on detail/community pages */
+.news-live-update.app-global-news-alert {
+  position: fixed;
+  top: calc(env(safe-area-inset-top, 0px) + 12px);
+  left: 50%;
+  transform: translateX(-50%);
+  z-index: 950;
+  width: auto;
+  max-width: calc(100% - 32px);
+  margin: 0;
+  padding: 10px 18px;
+  border: 0;
+  border-radius: 999px;
+  background: #2563eb;
+  color: #fff;
+  font-size: 0.9rem;
+  font-weight: 700;
+  box-shadow: 0 8px 24px rgba(37, 99, 235, 0.38);
+  cursor: pointer;
+}

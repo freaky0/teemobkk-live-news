@@ -190,7 +190,64 @@
     }, { passive: true });
   }
 
-  // 7) Dismissible mobile web install prompt banner (hidden inside native app / standalone PWA).
+  // 7) Show the same "새 뉴스 N건 보기" live alert on detail & community pages
+  // (home and news lists already have their own [data-news-live] handled by news-unread.js).
+  if (!document.querySelector('[data-news-live]')) {
+    var params = new URLSearchParams(window.location.search);
+    var isGlobalFeed = params.get('from') && params.get('from').indexOf('feed=global') !== -1;
+    var apiBase = (document.body && document.body.dataset.scriptPrefix || '') + '/api/v1/news/?page=1' + (isGlobalFeed ? '&feed=global' : '');
+    var targetListUrl = (document.body && document.body.dataset.scriptPrefix || '') + (isGlobalFeed ? '/economic-news/' : '/newsroom/');
+    var alertBtn = document.createElement('button');
+    alertBtn.type = 'button';
+    alertBtn.className = 'news-live-update app-global-news-alert';
+    alertBtn.hidden = true;
+    alertBtn.setAttribute('aria-live', 'polite');
+    alertBtn.setAttribute('aria-atomic', 'true');
+    alertBtn.addEventListener('click', function () {
+      window.location.href = targetListUrl;
+    });
+    document.body.appendChild(alertBtn);
+
+    var seenIds = new Set();
+    var freshIds = new Set();
+    var baselineReady = false;
+    var polling = false;
+    var pollNews = async function () {
+      if (polling || document.hidden) return;
+      polling = true;
+      try {
+        var res = await fetch(apiBase, { cache: 'no-store', headers: { Accept: 'application/json' } });
+        if (!res.ok) return;
+        var data = await res.json();
+        var items = Array.isArray(data && data.results) ? data.results : [];
+        if (!baselineReady) {
+          items.forEach(function (a) { if (a && a.id) seenIds.add(String(a.id)); });
+          baselineReady = true;
+          return;
+        }
+        items.forEach(function (a) {
+          var id = a && a.id ? String(a.id) : '';
+          if (!id || seenIds.has(id)) return;
+          seenIds.add(id);
+          freshIds.add(id);
+        });
+        if (freshIds.size > 0) {
+          alertBtn.textContent = '새 뉴스 ' + freshIds.size + '건 보기';
+          alertBtn.hidden = false;
+        }
+      } catch (e) {
+      } finally {
+        polling = false;
+      }
+    };
+    pollNews();
+    window.setInterval(pollNews, 120000);
+    document.addEventListener('visibilitychange', function () {
+      if (!document.hidden) pollNews();
+    });
+  }
+
+  // 8) Dismissible mobile web install prompt banner (hidden inside native app / standalone PWA).
   var isStandalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
   var deferredPrompt = null;
   if (!isNative && !isStandalone && !localStorage.getItem('teemobkk_install_dismissed')) {
