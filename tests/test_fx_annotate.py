@@ -79,6 +79,18 @@ class FxAnnotateTests(unittest.TestCase):
                 fx_annotate._MEMORY_CACHE = previous
             self.assertEqual(rates["THB"], 40.0)
 
+    def test_skips_pound_when_used_as_weight_but_keeps_currency(self):
+        weight_text = (
+            "야후 스포츠가 발표한 계체량 수치에 따르면 메이웨더는 149.9파운드, "
+            "매티 플로이드는 176.4파운드를 기록했다. 이 체중 차이는 화제가 됐다."
+        )
+        self.assertEqual(fx_annotate.annotate_krw(weight_text, rates={"GBP": 1700.0}), weight_text)
+        currency_text = "이적료는 500만 파운드다."
+        self.assertEqual(
+            fx_annotate.annotate_krw(currency_text, rates={"GBP": 1700.0}),
+            "이적료는 500만 파운드(약 한화 85억 원)다.",
+        )
+
 
 if __name__ == "__main__":
     unittest.main()

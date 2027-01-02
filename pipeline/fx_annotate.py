@@ -69,6 +69,14 @@ _MONEY_RE = re.compile(
 # Skip annotation when a parenthetical KRW estimate already immediately follows.
 _ALREADY_KRW_RE = re.compile(r"^\s*\([^)]{0,40}(?:원화|한화|원|KRW)[^)]{0,20}\)")
 
+# "파운드" in Korean is ambiguous between GBP currency and weight (lbs).
+_POUND_WEIGHT_CONTEXT_RE = re.compile(
+    r"체중|몸무게|계체|계체량|무게|중량|감량|증량|체급|복싱|격투기|ufc|mma|권투|"
+    r"챔피언|파이터|헤비급|미들급|웰터급|라이트급|페더급|밴텀급|플라이급|"
+    r"kg|킬로그램|lbs?|lb\.?|파운드급|벤치프레스|데드리프트|스쿼트|리프트|중량의",
+    re.I,
+)
+
 
 def _cache_path() -> Path:
     explicit = os.environ.get("FX_RATES_CACHE_FILE", "").strip()
@@ -235,6 +243,11 @@ def annotate_krw(
                 break
         if not code:
             return full
+        if code == "GBP" and "파운드" in full:
+            ctx_start = max(0, match.start() - 60)
+            ctx_end = min(len(text), end + 60)
+            if _POUND_WEIGHT_CONTEXT_RE.search(text[ctx_start:ctx_end]):
+                return full
         rate = active_rates.get(code)
         if not rate or rate <= 0:
             return full
