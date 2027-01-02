@@ -165,7 +165,32 @@
     document.body.appendChild(searchFab);
   }
 
-  // 6) Dismissible mobile web install prompt banner (hidden inside native app / standalone PWA).
+  // 6) Auto-hide compact mobile header on scroll down, reveal on scroll up.
+  var mobileHeader = document.querySelector('header.header');
+  if (mobileHeader) {
+    var lastY = window.scrollY || 0;
+    var ticking = false;
+    window.addEventListener('scroll', function () {
+      if (ticking) return;
+      ticking = true;
+      window.requestAnimationFrame(function () {
+        var y = window.scrollY || 0;
+        if (window.innerWidth <= 600) {
+          if (y > 90 && y > lastY + 8) {
+            mobileHeader.classList.add('is-header-hidden');
+          } else if (y < lastY - 8 || y <= 40) {
+            mobileHeader.classList.remove('is-header-hidden');
+          }
+        } else {
+          mobileHeader.classList.remove('is-header-hidden');
+        }
+        lastY = y;
+        ticking = false;
+      });
+    }, { passive: true });
+  }
+
+  // 7) Dismissible mobile web install prompt banner (hidden inside native app / standalone PWA).
   var isStandalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
   var deferredPrompt = null;
   if (!isNative && !isStandalone && !localStorage.getItem('teemobkk_install_dismissed')) {
