@@ -258,6 +258,29 @@ class RateLimitCooldownTests(unittest.TestCase):
         with patch.dict(os.environ, {"TRANSLATION_PROVIDER_RPM_COOLDOWN_SECONDS": "30"}):
             self.assertEqual(codex_cli.rpm_cooldown_seconds(), 30)
 
+    def test_cerebras_daily_safety_cap_blocks_after_limit(self):
+        handle, path = tempfile.mkstemp(suffix=".json")
+        os.close(handle)
+        os.unlink(path)
+        try:
+            env = {
+                "CEREBRAS_API_KEY": "csk-test",
+                "CEREBRAS_MAX_RPD": "2",
+                "CEREBRAS_USAGE_FILE": path,
+            }
+            with patch.dict(os.environ, env, clear=True), \
+                    patch.object(codex_cli, "_complete_with_chat_completions", return_value="ok") as chat:
+                self.assertEqual(codex_cli._complete_with_cerebras(MESSAGES), "ok")
+                self.assertEqual(codex_cli._complete_with_cerebras(MESSAGES), "ok")
+                with self.assertRaisesRegex(RuntimeError, r"safety cap reached.*2/2"):
+                    codex_cli._complete_with_cerebras(MESSAGES)
+                self.assertEqual(chat.call_count, 2)
+        finally:
+            try:
+                os.unlink(path)
+            except FileNotFoundError:
+                pass
+
     def test_gemini_rotation_falls_back_across_default_models(self):
         codex_cli._gemini_model_cooldown_until.clear()
         calls = []

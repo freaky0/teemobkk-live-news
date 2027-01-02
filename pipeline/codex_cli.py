@@ -58,6 +58,8 @@ OPENROUTER_TIMEOUT_SECONDS = 90
 CEREBRAS_URL = "https://api.cerebras.ai/v1/chat/completions"
 CEREBRAS_DEFAULT_MODEL = "qwen-3.8-27b"
 CEREBRAS_TIMEOUT_SECONDS = 90
+CEREBRAS_DEFAULT_MAX_RPD = 50
+CEREBRAS_USAGE_FILE = "/tmp/teemo-cerebras-usage.json"
 MISTRAL_URL = "https://api.mistral.ai/v1/chat/completions"
 MISTRAL_DEFAULT_MODEL = "mistral-small-latest"
 MISTRAL_TIMEOUT_SECONDS = 90
@@ -711,7 +713,52 @@ def _complete_with_openrouter(messages: list[dict[str, str]]) -> str:
     )
 
 
+def _cerebras_max_rpd() -> int:
+    raw = _env_setting("CEREBRAS_MAX_RPD")
+    if raw:
+        try:
+            val = int(raw)
+        except ValueError:
+            pass
+        else:
+            return max(0, val)
+    return CEREBRAS_DEFAULT_MAX_RPD
+
+
+def _cerebras_check_and_increment_daily_cap() -> tuple[bool, int, int]:
+    """Cross-process UTC-day request guard so a card-backed Cerebras key never overspends."""
+    limit = _cerebras_max_rpd()
+    if limit <= 0:
+        return False, 0, 0
+    today = time.strftime("%Y-%m-%d", time.gmtime())
+    usage_path = Path(_env_setting("CEREBRAS_USAGE_FILE") or CEREBRAS_USAGE_FILE)
+    with _breaker_lock:
+        count = 0
+        try:
+            raw = json.loads(usage_path.read_text(encoding="utf-8"))
+            if isinstance(raw, dict) and raw.get("date") == today:
+                count = int(raw.get("count") or 0)
+        except Exception:
+            count = 0
+        if count >= limit:
+            return False, count, limit
+        new_count = count + 1
+        try:
+            usage_path.parent.mkdir(parents=True, exist_ok=True)
+            tmp = usage_path.with_suffix(".tmp")
+            tmp.write_text(json.dumps({"date": today, "count": new_count}), encoding="utf-8")
+            os.replace(tmp, usage_path)
+        except Exception:
+            pass
+        return True, new_count, limit
+
+
 def _complete_with_cerebras(messages: list[dict[str, str]]) -> str:
+    allowed, count, limit = _cerebras_check_and_increment_daily_cap()
+    if not allowed:
+        raise RuntimeError(
+            f"Cerebras daily safety cap reached (HTTP 429 simulated: {count}/{limit} requests per day)"
+        )
     return _complete_with_chat_completions(
         CEREBRAS_URL,
         api_key=_env_setting("CEREBRAS_API_KEY"),
