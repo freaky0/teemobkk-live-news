@@ -207,6 +207,7 @@ _CUISINE_KEYWORDS = (
     ("게살 볶음밥", "Thai Seafood"),
     ("오믈렛", "Thai"),
     ("우동", "Japanese"),
+    ("일본식", "Japanese"),
     ("태국식", "Thai"),
     ("똠얌", "Thai"),
     ("짬뽕", "Chinese"),
