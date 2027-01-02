@@ -70,6 +70,8 @@ _MONEY_RE = re.compile(
 _ALREADY_KRW_RE = re.compile(r"^\s*\([^)]{0,40}(?:원화|한화|원|KRW)[^)]{0,20}\)")
 
 # "파운드" in Korean is ambiguous between GBP currency and weight (lbs).
+_LB_TO_KG = 0.45359237
+_ALREADY_KG_RE = re.compile(r"^\s*\([^)]{0,24}(?:kg|킬로그램)[^)]{0,12}\)", re.I)
 _POUND_WEIGHT_CONTEXT_RE = re.compile(
     r"체중|몸무게|계체|계체량|무게|중량|감량|증량|체급|복싱|격투기|ufc|mma|권투|"
     r"챔피언|파이터|헤비급|미들급|웰터급|라이트급|페더급|밴텀급|플라이급|"
@@ -247,7 +249,13 @@ def annotate_krw(
             ctx_start = max(0, match.start() - 60)
             ctx_end = min(len(text), end + 60)
             if _POUND_WEIGHT_CONTEXT_RE.search(text[ctx_start:ctx_end]):
-                return full
+                if _ALREADY_KG_RE.match(text[end:]):
+                    return full
+                pounds = _parse_korean_amount(match.group("amount"))
+                if pounds <= 0:
+                    return full
+                kg = pounds * _LB_TO_KG
+                return f"{full}(약 {kg:.1f}kg)"
         rate = active_rates.get(code)
         if not rate or rate <= 0:
             return full
