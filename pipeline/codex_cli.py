@@ -53,6 +53,15 @@ GROQ_DEFAULT_MODEL = "openai/gpt-oss-120b"
 GROQ_TIMEOUT_SECONDS = 90
 OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
 OPENROUTER_TIMEOUT_SECONDS = 90
+CEREBRAS_URL = "https://api.cerebras.ai/v1/chat/completions"
+CEREBRAS_DEFAULT_MODEL = "llama-3.3-70b"
+CEREBRAS_TIMEOUT_SECONDS = 90
+MISTRAL_URL = "https://api.mistral.ai/v1/chat/completions"
+MISTRAL_DEFAULT_MODEL = "mistral-small-latest"
+MISTRAL_TIMEOUT_SECONDS = 90
+NVIDIA_URL = "https://integrate.api.nvidia.com/v1/chat/completions"
+NVIDIA_DEFAULT_MODEL = "meta/llama-3.1-70b-instruct"
+NVIDIA_TIMEOUT_SECONDS = 90
 
 # Low-cost official OpenAI fallback (opt-in per key, re-read on each call like the
 # providers above). OPENAI_TRANSLATE_API_KEY wins over the generic OPENAI_API_KEY so
@@ -89,7 +98,10 @@ RATE_LIMIT_RPM_COOLDOWN_SECONDS = PROVIDER_RPM_COOLDOWN_SECONDS
 # reorders this list; unlisted configured providers keep their default place after
 # the listed ones. openai_translate leads the default because when its key is set
 # it is the cheapest reliable stand-in for a failing Codex CLI.
-DEFAULT_PROVIDER_ORDER = ("openai_translate", "deepseek", "longcat", "gemini", "groq", "openrouter")
+DEFAULT_PROVIDER_ORDER = (
+    "openai_translate", "deepseek", "longcat", "gemini", "groq",
+    "cerebras", "mistral", "nvidia", "openrouter",
+)
 PROVIDER_ORDER_DEFAULT = DEFAULT_PROVIDER_ORDER
 
 # Circuit breaker and CLI cooldown. Measured on the live VPS: the Codex CLI failed on
@@ -672,6 +684,42 @@ def _complete_with_openrouter(messages: list[dict[str, str]]) -> str:
     )
 
 
+def _complete_with_cerebras(messages: list[dict[str, str]]) -> str:
+    return _complete_with_chat_completions(
+        CEREBRAS_URL,
+        api_key=_env_setting("CEREBRAS_API_KEY"),
+        key_env="CEREBRAS_API_KEY",
+        model=_env_setting("CEREBRAS_TRANSLATE_MODEL") or CEREBRAS_DEFAULT_MODEL,
+        messages=messages,
+        timeout=CEREBRAS_TIMEOUT_SECONDS,
+        provider="Cerebras",
+    )
+
+
+def _complete_with_mistral(messages: list[dict[str, str]]) -> str:
+    return _complete_with_chat_completions(
+        MISTRAL_URL,
+        api_key=_env_setting("MISTRAL_API_KEY"),
+        key_env="MISTRAL_API_KEY",
+        model=_env_setting("MISTRAL_TRANSLATE_MODEL") or MISTRAL_DEFAULT_MODEL,
+        messages=messages,
+        timeout=MISTRAL_TIMEOUT_SECONDS,
+        provider="Mistral",
+    )
+
+
+def _complete_with_nvidia(messages: list[dict[str, str]]) -> str:
+    return _complete_with_chat_completions(
+        NVIDIA_URL,
+        api_key=_env_setting("NVIDIA_API_KEY"),
+        key_env="NVIDIA_API_KEY",
+        model=_env_setting("NVIDIA_TRANSLATE_MODEL") or NVIDIA_DEFAULT_MODEL,
+        messages=messages,
+        timeout=NVIDIA_TIMEOUT_SECONDS,
+        provider="NVIDIA NIM",
+    )
+
+
 def _openai_translate_api_key() -> str:
     """Translation-scoped OpenAI key first, generic OPENAI_API_KEY only as backup."""
     return _env_setting("OPENAI_TRANSLATE_API_KEY") or _env_setting("OPENAI_API_KEY")
@@ -771,6 +819,12 @@ def _configured_api_fallbacks(messages: list[dict[str, str]]) -> list[tuple[str,
         available["gemini"] = ("Gemini", lambda: _complete_with_gemini(messages))
     if _env_setting("GROQ_API_KEY"):
         available["groq"] = ("Groq", lambda: _complete_with_groq(messages))
+    if _env_setting("CEREBRAS_API_KEY"):
+        available["cerebras"] = ("Cerebras", lambda: _complete_with_cerebras(messages))
+    if _env_setting("MISTRAL_API_KEY"):
+        available["mistral"] = ("Mistral", lambda: _complete_with_mistral(messages))
+    if _env_setting("NVIDIA_API_KEY"):
+        available["nvidia"] = ("NVIDIA NIM", lambda: _complete_with_nvidia(messages))
     if _env_setting("OPENROUTER_API_KEY") and _env_setting("OPENROUTER_TRANSLATE_MODEL"):
         available["openrouter"] = (
             "OpenRouter", lambda: _complete_with_openrouter(messages))
